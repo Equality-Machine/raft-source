@@ -442,7 +442,7 @@ test("the sign-in page keeps the third-party buttons' space while they load (as 
   render(<TestIntlProvider><LoginPage onForgotPassword={() => {}} /></TestIntlProvider>);
   const reserved = screen.getByTestId("social-providers-reserved");
   assert.equal(reserved.getAttribute("aria-hidden"), "true");
-  assert.equal(reserved.querySelectorAll("button").length, 3, "never seen here: all three");
+  assert.equal(reserved.querySelectorAll("button").length, 1, "never seen here: one (this fork offers Feishu only)");
   await act(async () => { answer({ data: { providers: [{ id: "google", label: "Google", enabled: true }, { id: "apple", label: "Apple", enabled: false }] } }); });
   assert.ok(screen.queryByTestId("social-providers-reserved") === null);
   assert.ok(screen.getByRole("button", { name: "Continue with Google" }));

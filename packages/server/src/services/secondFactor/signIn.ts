@@ -116,7 +116,7 @@ function toPayload(context: SecondFactorSignInContext): AuthChallengePayload {
   return payload;
 }
 
-const PROVIDERS: ReadonlySet<string> = new Set<SocialAuthProvider>(["google", "github", "apple"]);
+const PROVIDERS: ReadonlySet<string> = new Set<SocialAuthProvider>(["google", "github", "apple", "feishu"]);
 
 function stringOrNull(value: unknown): string | null | undefined {
   if (value === null) return null;

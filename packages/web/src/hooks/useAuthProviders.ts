@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../api/client";
 
-export type SocialAuthProviderId = "google" | "github" | "apple";
+export type SocialAuthProviderId = "google" | "github" | "apple" | "feishu";
 
 export interface AuthProvider {
   id: SocialAuthProviderId;
@@ -15,18 +15,20 @@ const DEFAULT_PROVIDERS: AuthProvider[] = [];
  * How many sign-in buttons the deployment showed last time, on this device:
  * the space a sign-in page keeps for them while `/auth/providers` is on its
  * way, so nothing moves when they arrive. Never seen here: every provider
- * Raft has (Google, GitHub, Apple), what production shows.
+ * Raft has (Google, GitHub, Apple, Feishu) bounds what is stored; a first
+ * visit reserves one, as this fork's deployment offers only Feishu.
  */
 export const SIGN_IN_PROVIDER_COUNT_STORAGE = "raft:auth-provider-count:v1";
-const ALL_PROVIDER_COUNT = 3;
+const ALL_PROVIDER_COUNT = 4;
+const FIRST_VISIT_PROVIDER_COUNT = 1;
 
 export function rememberedProviderCount(): number {
   try {
     const raw = localStorage.getItem(SIGN_IN_PROVIDER_COUNT_STORAGE);
     const stored = raw === null || raw === "" ? Number.NaN : Number(raw);
-    return Number.isInteger(stored) && stored >= 0 && stored <= ALL_PROVIDER_COUNT ? stored : ALL_PROVIDER_COUNT;
+    return Number.isInteger(stored) && stored >= 0 && stored <= ALL_PROVIDER_COUNT ? stored : FIRST_VISIT_PROVIDER_COUNT;
   } catch {
-    return ALL_PROVIDER_COUNT;
+    return FIRST_VISIT_PROVIDER_COUNT;
   }
 }
 
@@ -53,7 +55,7 @@ export function __resetAuthProvidersForTest(): void {
 }
 
 function isSocialAuthProviderId(value: unknown): value is SocialAuthProviderId {
-  return value === "google" || value === "github" || value === "apple";
+  return value === "google" || value === "github" || value === "apple" || value === "feishu";
 }
 
 function normalizeProviders(data: unknown): AuthProvider[] {

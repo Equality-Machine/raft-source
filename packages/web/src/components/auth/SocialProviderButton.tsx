@@ -4,7 +4,7 @@ import { Button, Separator, TextLink } from "@botiverse/raft-ui";
 import type { SocialAuthProviderId } from "../../hooks/useAuthProviders";
 import { cancelDesktopOAuthAttempt, useDesktopOAuthWaiting } from "../../utils/desktopOAuth";
 import { DESKTOP_PASSKEY_PROVIDER } from "../../utils/desktopPasskeySignIn";
-import { AppleLogo, GitHubLogo, GoogleLogo } from "../icons/ProviderLogos";
+import { AppleLogo, FeishuLogo, GitHubLogo, GoogleLogo } from "../icons/ProviderLogos";
 import { SignInMethodButton } from "./SignInMethodButton";
 
 export default function SocialProviderButton({
@@ -26,7 +26,9 @@ export default function SocialProviderButton({
     ? <GoogleLogo />
     : providerId === "github"
       ? <GitHubLogo />
-      : <AppleLogo />;
+      : providerId === "feishu"
+        ? <FeishuLogo />
+        : <AppleLogo />;
 
   return (
     <SignInMethodButton icon={logo} disabled={disabled} onClick={handleClick}>

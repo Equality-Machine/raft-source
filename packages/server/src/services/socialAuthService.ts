@@ -6,9 +6,10 @@ import { getDb, type DatabaseExecutor } from "../db/index";
 import { oauthTransactions, socialAuthCompletions, userAuthIdentities } from "../db/schema";
 import { getAppUrl as getConfiguredOrDefaultAppUrl } from "../config/appUrl";
 import { socialLoginAllowed } from "../edition";
+import { exchangeFeishuCode, feishuAuthorizationUrl, fetchFeishuProfile, isFeishuLoginConfigured } from "./feishuAuth";
 import { findExistingSocialLoginUser, getUserByEmail, SocialEmailConflictError } from "./userService";
 
-export type SocialAuthProvider = "google" | "github" | "apple";
+export type SocialAuthProvider = "google" | "github" | "apple" | "feishu";
 export type SocialAuthMode = "login" | "link";
 export type SocialAuthStateKind = "web" | "mobile";
 export type MobileOAuthRequestStatus =
@@ -117,6 +118,7 @@ export const SOCIAL_AUTH_PROVIDERS: SocialAuthProviderConfig[] = [
   { id: "google", label: "Google" },
   { id: "github", label: "GitHub" },
   { id: "apple", label: "Apple" },
+  { id: "feishu", label: "飞书" },
 ];
 
 const DEFAULT_MOBILE_OAUTH_RETURN_URIS = [
@@ -973,6 +975,15 @@ export async function markMobileOAuthCompletionConsumed(requestId: string): Prom
   }
 }
 
+/**
+ * Whether any social sign-in can run here: the edition's own (cloud: Google,
+ * GitHub, Apple), or Feishu's, which every edition offers once it is
+ * configured (feishuAuth.ts).
+ */
+export function socialSignInAvailable(): boolean {
+  return socialLoginAllowed() || isFeishuLoginConfigured();
+}
+
 /** A social sign-in code or token redeemed in an edition without social login (edition.ts). */
 export class SocialLoginUnavailableError extends Error {
   readonly code = "provider_not_configured";
@@ -988,7 +999,7 @@ export class SocialLoginUnavailableError extends Error {
  * exchange, pending link), so none of it rests on "no start, no code".
  */
 export function assertSocialLoginAllowed(): void {
-  if (!socialLoginAllowed()) throw new SocialLoginUnavailableError();
+  if (!socialSignInAvailable()) throw new SocialLoginUnavailableError();
 }
 
 export function getSocialAuthProvider(providerId: string): SocialAuthProviderConfig | null {
@@ -996,6 +1007,7 @@ export function getSocialAuthProvider(providerId: string): SocialAuthProviderCon
 }
 
 export function isSocialAuthProviderConfigured(provider: SocialAuthProvider): boolean {
+  if (provider === "feishu") return isFeishuLoginConfigured();
   if (!socialLoginAllowed()) return false;
   switch (provider) {
     case "google":
@@ -1023,6 +1035,9 @@ export function getSocialAuthRedirectUri(provider: SocialAuthProvider): string {
     case "apple":
       if (process.env.APPLE_REDIRECT_URI) return process.env.APPLE_REDIRECT_URI;
       return `${getServerUrl()}/api/auth/apple/callback`;
+    case "feishu":
+      if (process.env.FEISHU_REDIRECT_URI) return process.env.FEISHU_REDIRECT_URI;
+      return `${getServerUrl()}/api/auth/feishu/callback`;
     default:
       throw new Error(`Unsupported social auth provider: ${provider satisfies never}`);
   }
@@ -1073,6 +1088,8 @@ export function buildAuthorizationUrl(
       });
       return `https://appleid.apple.com/auth/authorize?${params.toString()}`;
     }
+    case "feishu":
+      return feishuAuthorizationUrl(state, getSocialAuthRedirectUri("feishu"));
     default:
       throw new Error(`Unsupported social auth provider: ${provider satisfies never}`);
   }
@@ -1164,6 +1181,8 @@ export async function exchangeProviderCode(provider: SocialAuthProvider, code: s
 
       return { accessToken: data.id_token };
     }
+    case "feishu":
+      return exchangeFeishuCode(code, getSocialAuthRedirectUri("feishu"));
     default:
       throw new Error(`Unsupported social auth provider: ${provider satisfies never}`);
   }
@@ -1365,6 +1384,8 @@ export async function fetchSocialAuthProfile(
         avatarUrl: null,
       };
     }
+    case "feishu":
+      return fetchFeishuProfile(accessToken);
     default:
       throw new Error(`Unsupported social auth provider: ${provider satisfies never}`);
   }

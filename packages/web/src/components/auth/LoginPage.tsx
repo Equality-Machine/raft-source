@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from "react";
-import { Input, Button, TextSans, TextLink, MarkdownLink, TextLinkExternalIcon } from "@botiverse/raft-ui";
+import { Input, Button, Separator, TextSans, TextLink, MarkdownLink, TextLinkExternalIcon } from "@botiverse/raft-ui";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { CURRENT_LEGAL_ACCEPTANCE } from "@botiverse/raft-shared";
@@ -15,7 +15,7 @@ import { TraceIdNote } from "../errors/TraceIdNote";
 import FormField from "../ui/FormField";
 import { AUTH_MESSAGE_IDS, authServerErrorMessage, isValidEmailFormat } from "./authErrors";
 import OpenInBrowserSignInGuide from "./OpenInBrowserSignInGuide";
-import { DesktopSignInWaiting, SocialProviderSection } from "./SocialProviderButton";
+import SocialProviderButton, { DesktopSignInWaiting, SocialProviderSection } from "./SocialProviderButton";
 import { SsoSignInEntry } from "./SsoSignInEntry";
 import { PendingSecondFactorSignInStep } from "./SecondFactorSignInStep";
 import { useSecondFactorSignInPending } from "./secondFactorSignIn";
@@ -94,6 +94,10 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
     () => (accountLink ? enabledProviders.filter((provider) => accountLink.signInMethods.providers.includes(provider.id)) : enabledProviders),
     [accountLink, enabledProviders],
   );
+  // This fork signs people in with Feishu (selfhost/README.md): where it is on, its button leads
+  // the page and the email form follows under "or", for an account that has a password.
+  const feishuProvider = accountLink ? undefined : signInProviders.find((provider) => provider.id === "feishu");
+  const otherProviders = feishuProvider ? signInProviders.filter((provider) => provider !== feishuProvider) : signInProviders;
 
   const handleSocialLogin = useCallback((providerId: SocialAuthProviderId) => {
     if (accountLink) {
@@ -185,6 +189,13 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
           <Banner intent={passkey.notice.intent} className="mb-4">{passkey.notice.message}</Banner>
         )}
 
+        {feishuProvider && (
+          <>
+            <SocialProviderButton providerId={feishuProvider.id} label={feishuProvider.label} onClick={handleSocialLogin} />
+            <Separator className="my-4">{formatMessage({ id: "pages.login.or" })}</Separator>
+          </>
+        )}
+
         {(!accountLink || (!accountLink.terminal && accountLink.signInMethods.password)) && <form onSubmit={handleSubmit} className="stack-y-4 md:pointer-fine:stack-y-3" autoComplete="on" noValidate>
           <FormField label={formatMessage({ id: "pages.login.emailLabel" })} error={fieldErrors.email} htmlFor="login-email">
             <Input
@@ -245,7 +256,7 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
           <SocialProviderSection
             loading={providersLoading}
             expectedCount={expectedProviderCount}
-            providers={signInProviders}
+            providers={otherProviders}
             separator={formatMessage({ id: "pages.login.or" })}
             disabled={accountLink?.busy}
             onSelect={handleSocialLogin}

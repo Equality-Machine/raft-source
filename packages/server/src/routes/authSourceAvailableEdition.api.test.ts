@@ -95,7 +95,7 @@ test("the source-available edition refuses every social route and offers no prov
 
   for (const provider of ["google", "github", "apple"] as const) assert.equal(isSocialAuthProviderConfigured(provider), false);
   assert.equal(isNativeAppleSignInConfigured(), false);
-  assert.deepEqual(await providersEnabled(app.baseUrl), { google: false, github: false, apple: false });
+  assert.deepEqual(await providersEnabled(app.baseUrl), { google: false, github: false, apple: false, feishu: false });
 
   const results = await probeSocialRoutes(app.baseUrl, accessToken);
   for (const [route, result] of Object.entries(results)) {
@@ -119,7 +119,7 @@ test("the cloud edition offers and serves social login as configured", async ({ 
 
   for (const provider of ["google", "github", "apple"] as const) assert.equal(isSocialAuthProviderConfigured(provider), true);
   assert.equal(isNativeAppleSignInConfigured(), true);
-  assert.deepEqual(await providersEnabled(app.baseUrl), { google: true, github: true, apple: true });
+  assert.deepEqual(await providersEnabled(app.baseUrl), { google: true, github: true, apple: true, feishu: false });
 
   const results = await probeSocialRoutes(app.baseUrl, accessToken);
   for (const [route, result] of Object.entries(results)) {
