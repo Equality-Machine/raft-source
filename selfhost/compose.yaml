@@ -115,8 +115,9 @@ services:
       ALICLOUD_REGION_ID: cn-hangzhou
     command: ["--configFile=/etc/traefik/traefik.yml"]
     ports:
-      - "80:80"
-      - "443:443"
+      # Host ports are overridable for CI runners where 80/443 may be taken; dell3 uses the defaults.
+      - "${RAFT_HTTP_PORT:-80}:80"
+      - "${RAFT_HTTPS_PORT:-443}:443"
     volumes:
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro

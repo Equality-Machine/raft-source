@@ -37,10 +37,13 @@ set +a
 : "${RAFT_HOST:?RAFT_HOST missing in $RAFT_ENV_FILE}" "${POSTGRES_PASSWORD:?}"
 
 SHA=$(git -C "$SRC" rev-parse HEAD)
-# Images are tagged by the content of what goes into them, so a commit that only touches docs or
-# CI reuses the images already built instead of rebuilding for ~20 minutes on dell3.
-RAFT_IMAGE_TAG=$(git -C "$SRC" ls-tree -r HEAD \
-  | awk -F '\t' '$2 !~ /^(\.github\/|selfhost\/README\.md$|[^\/]+\.md$)/' | sha256sum | cut -c1-12)
+# Images are tagged by the content of what goes into them (the tree minus CI, top-level Markdown
+# and selfhost/, apart from this script's Dockerfile rewrite), so a commit that only touches those
+# reuses the images already built instead of rebuilding for ~20 minutes on dell3.
+RAFT_IMAGE_TAG=$(git -C "$SRC" ls-tree -r HEAD | awk -F '\t' '
+  $2 ~ /^(\.github\/|[^\/]+\.md$)/ { next }
+  $2 ~ /^selfhost\// && $2 != "selfhost/bin/deploy.sh" { next }
+  { print }' | sha256sum | cut -c1-12)
 export RAFT_IMAGE_TAG
 PREV_SHA=$(cat "$STATE/deployed_sha" 2>/dev/null || true)
 PREV_TAG=$(cat "$STATE/deployed_tag" 2>/dev/null || echo "${PREV_SHA:0:12}")
@@ -200,17 +203,19 @@ SWITCHED=1
 compose up -d --wait --wait-timeout 300 server web
 compose up -d traefik
 
+HTTPS_PORT=${RAFT_HTTPS_PORT:-443}
+via_traefik() { curl --resolve "$RAFT_HOST:$HTTPS_PORT:127.0.0.1" "$@"; }
 ok=0
 for _ in $(seq 1 36); do
-  if [ "$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$RAFT_HOST:443:127.0.0.1" "https://$RAFT_HOST/livez")" = 200 ] \
-     && [ "$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$RAFT_HOST:443:127.0.0.1" "https://$RAFT_HOST/")" = 200 ]; then
+  if [ "$(via_traefik -sk -o /dev/null -w '%{http_code}' "https://$RAFT_HOST:$HTTPS_PORT/livez")" = 200 ] \
+     && [ "$(via_traefik -sk -o /dev/null -w '%{http_code}' "https://$RAFT_HOST:$HTTPS_PORT/")" = 200 ]; then
     ok=1; break
   fi
   sleep 5
 done
 [ "$ok" = 1 ] || { log "health check through Traefik failed"; false; }
 
-if ! curl -s -o /dev/null --max-time 10 --resolve "$RAFT_HOST:443:127.0.0.1" "https://$RAFT_HOST/livez"; then
+if ! via_traefik -s -o /dev/null --max-time 10 "https://$RAFT_HOST:$HTTPS_PORT/livez"; then
   log "warning: TLS certificate is not trusted yet (Let's Encrypt issuance may still be running)"
 fi
 

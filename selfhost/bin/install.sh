@@ -54,5 +54,5 @@ block="# BEGIN raft-selfhost (managed by selfhost/bin/install.sh)
 */2 * * * * $RAFT_HOME/bin/autodeploy.sh >/dev/null 2>&1
 30 $hour * * * $RAFT_HOME/bin/backup.sh >> $RAFT_HOME/state/logs/backup.log 2>&1
 # END raft-selfhost"
-{ crontab -l 2>/dev/null | sed '/# BEGIN raft-selfhost/,/# END raft-selfhost/d'; echo "$block"; } | crontab -
+{ { crontab -l 2>/dev/null || true; } | sed '/# BEGIN raft-selfhost/,/# END raft-selfhost/d'; echo "$block"; } | crontab -
 echo "cron installed:"; crontab -l | sed -n '/# BEGIN raft-selfhost/,/# END raft-selfhost/p'
