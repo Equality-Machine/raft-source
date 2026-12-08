@@ -37,10 +37,13 @@ set +a
 : "${RAFT_HOST:?RAFT_HOST missing in $RAFT_ENV_FILE}" "${POSTGRES_PASSWORD:?}"
 
 SHA=$(git -C "$SRC" rev-parse HEAD)
-# Images are tagged by the content of what goes into them, so a commit that only touches docs or
-# CI reuses the images already built instead of rebuilding for ~20 minutes on dell3.
-RAFT_IMAGE_TAG=$(git -C "$SRC" ls-tree -r HEAD \
-  | awk -F '\t' '$2 !~ /^(\.github\/|selfhost\/README\.md$|[^\/]+\.md$)/' | sha256sum | cut -c1-12)
+# Images are tagged by the content of what goes into them (the tree minus CI, top-level Markdown
+# and selfhost/, apart from this script's Dockerfile rewrite), so a commit that only touches those
+# reuses the images already built instead of rebuilding for ~20 minutes on dell3.
+RAFT_IMAGE_TAG=$(git -C "$SRC" ls-tree -r HEAD | awk -F '\t' '
+  $2 ~ /^(\.github\/|[^\/]+\.md$)/ { next }
+  $2 ~ /^selfhost\// && $2 != "selfhost/bin/deploy.sh" { next }
+  { print }' | sha256sum | cut -c1-12)
 export RAFT_IMAGE_TAG
 PREV_SHA=$(cat "$STATE/deployed_sha" 2>/dev/null || true)
 PREV_TAG=$(cat "$STATE/deployed_tag" 2>/dev/null || echo "${PREV_SHA:0:12}")
