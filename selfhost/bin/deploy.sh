@@ -203,17 +203,19 @@ SWITCHED=1
 compose up -d --wait --wait-timeout 300 server web
 compose up -d traefik
 
+HTTPS_PORT=${RAFT_HTTPS_PORT:-443}
+via_traefik() { curl --resolve "$RAFT_HOST:$HTTPS_PORT:127.0.0.1" "$@"; }
 ok=0
 for _ in $(seq 1 36); do
-  if [ "$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$RAFT_HOST:443:127.0.0.1" "https://$RAFT_HOST/livez")" = 200 ] \
-     && [ "$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$RAFT_HOST:443:127.0.0.1" "https://$RAFT_HOST/")" = 200 ]; then
+  if [ "$(via_traefik -sk -o /dev/null -w '%{http_code}' "https://$RAFT_HOST:$HTTPS_PORT/livez")" = 200 ] \
+     && [ "$(via_traefik -sk -o /dev/null -w '%{http_code}' "https://$RAFT_HOST:$HTTPS_PORT/")" = 200 ]; then
     ok=1; break
   fi
   sleep 5
 done
 [ "$ok" = 1 ] || { log "health check through Traefik failed"; false; }
 
-if ! curl -s -o /dev/null --max-time 10 --resolve "$RAFT_HOST:443:127.0.0.1" "https://$RAFT_HOST/livez"; then
+if ! via_traefik -s -o /dev/null --max-time 10 "https://$RAFT_HOST:$HTTPS_PORT/livez"; then
   log "warning: TLS certificate is not trusted yet (Let's Encrypt issuance may still be running)"
 fi
 

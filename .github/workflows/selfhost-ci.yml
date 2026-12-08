@@ -51,7 +51,8 @@ jobs:
           R="$RUNNER_TEMP/raft"
           mkdir -p "$R/bin" "$R/state/logs"
           ln -s "$GITHUB_WORKSPACE" "$R/src"
-          printf 'RAFT_HOST=raft.ci.invalid\nPOSTGRES_PASSWORD=%s\nALICLOUD_ACCESS_KEY=ci\nALICLOUD_SECRET_KEY=ci\n' \
+          # High host ports: a runner once had 443 taken already.
+          printf 'RAFT_HOST=raft.ci.invalid\nRAFT_HTTP_PORT=18080\nRAFT_HTTPS_PORT=18443\nPOSTGRES_PASSWORD=%s\nALICLOUD_ACCESS_KEY=ci\nALICLOUD_SECRET_KEY=ci\n' \
             "$(openssl rand -hex 16)" > "$R/raft.env"
           printf 'JWT_SECRET=%s\nSLOCK_PROVIDER_CREDENTIAL_KEY=%s\nRAFT_PRIVACY_MODE=on\nDEPLOYMENT_ENV=selfhost\n' \
             "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" > "$R/server.env"
@@ -65,8 +66,8 @@ jobs:
         run: bash selfhost/bin/deploy.sh
       - name: Smoke test the API through Traefik
         run: |
-          curl -fsSk --resolve raft.ci.invalid:443:127.0.0.1 https://raft.ci.invalid/health
-          curl -fsSk --resolve raft.ci.invalid:443:127.0.0.1 -o "$RUNNER_TEMP/index.html" https://raft.ci.invalid/
+          curl -fsSk --resolve raft.ci.invalid:18443:127.0.0.1 https://raft.ci.invalid:18443/health
+          curl -fsSk --resolve raft.ci.invalid:18443:127.0.0.1 -o "$RUNNER_TEMP/index.html" https://raft.ci.invalid:18443/
           grep -qi '<html' "$RUNNER_TEMP/index.html"
       - name: Container logs
         if: always()
