@@ -1,0 +1,4 @@
+# Same compactor cap raftdev uses (scripts/dev/raftdev.ts RISINGWAVE_CONFIG): single_node gives the
+# compactor 1/8 of the memory budget, which is below its own floor for small budgets and makes RisingWave exit.
+[storage]
+compactor_memory_limit_mb = 768

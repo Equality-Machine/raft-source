@@ -1,0 +1,39 @@
+# Traefik static config. The hostname and ACME e-mail come from the environment (compose.yaml).
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+log:
+  level: INFO
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        # Traefik v3 defaults readTimeout to 60s, which would cut long attachment uploads.
+        readTimeout: 30m
+        idleTimeout: 10m
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: false
+
+certificatesResolvers:
+  le:
+    acme:
+      storage: /acme/acme.json
+      dnsChallenge:
+        # Let's Encrypt DNS-01 through Aliyun DNS (RAM user efflora-raft-dns01, efflora-ai.com records only).
+        provider: alidns
+        resolvers:
+          - "223.5.5.5:53"
+          - "119.29.29.29:53"

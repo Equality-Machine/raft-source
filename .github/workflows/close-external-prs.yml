@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   close:
-    if: github.event.repository.name == 'raft-source'
+    # Equality-Machine fork: only act in Botiverse's mirror, never on our own pull requests.
+    if: github.repository == 'botiverse/raft-source'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7

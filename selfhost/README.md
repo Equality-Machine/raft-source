@@ -1,0 +1,82 @@
+# Raft 自部署（dell3）
+
+本目录是 Equality-Machine fork 自己加的内容，上游 `botiverse/raft-source` 没有。我们在 dell3（`192.168.101.41`）上跑一套 Raft，地址是 **https://raft.efflora-ai.com**，只有公司内网能打开。
+
+## 改代码后怎么上线
+
+1. 照常改代码，给 `main` 提 PR。
+2. PR 上会跑 **Self-host CI**（`.github/workflows/selfhost-ci.yml`）：用 dell3 上同一个 `deploy.sh`，在 GitHub 的机器上从零部署一遍。两个镜像都要构建成功，数据库迁移、RisingWave 初始化都要跑通，最后经过 Traefik 访问能拿到 200。
+3. 合并到 `main` 以后，dell3 上的定时任务每 2 分钟检查一次 `main`。发现有新提交，就构建、迁移，然后换上新容器，一般 5–15 分钟能上线。
+4. 部署失败时旧版本会继续服务。如果新容器已经换上去了，会自动回滚到上一版镜像。失败的那个提交不会自动重试，推一个修复提交即可。
+
+部署状态在 dell3 上查看：
+
+```bash
+cat /data/raft/state/status.json          # 当前状态：building / migrating / risingwave / switching / success / failed
+tail -f /data/raft/state/logs/latest.log  # 最近一次部署的完整日志
+cat /data/raft/state/logs/autodeploy.log  # 每次检测和部署的记录
+```
+
+## 同步上游新版本
+
+上游每次发布都是一整个快照提交。在本地仓库里执行：
+
+```bash
+git fetch upstream && git checkout main && git merge upstream/main
+git push origin main      # 推上去后 CI 会跑，dell3 也会自动部署
+```
+
+上游文件里我们只改了一处：`.github/workflows/close-external-prs.yml` 的 `if` 条件，让它只在上游仓库里关 PR，不然它会把我们自己的 PR 也关掉。合并时如果这个文件冲突，保留我们这一行。
+
+## 组成
+
+| 组件 | 说明 |
+|---|---|
+| `traefik` | 监听 80/443 端口。Let's Encrypt 证书通过阿里云 DNS 验证自动申请和续期（RAM 子账号 `efflora-raft-dns01`，只能改 `efflora-ai.com` 的解析记录） |
+| `server` | 上游的 `packages/server/Dockerfile`，在 dell3 上构建 |
+| `web` | 上游的 `packages/web/Dockerfile`，在 dell3 上构建 |
+| `postgres` | Postgres 17，开了逻辑复制，给 RisingWave 同步数据用 |
+| `risingwave` | 算未读数和收件箱的物化视图，用 raftdev 固定的那个镜像版本 |
+
+dell3 上的目录：
+
+| 路径 | 内容 |
+|---|---|
+| `/data/raft/src` | 部署用的代码，停在当前部署的提交上，别在这里改代码 |
+| `/data/raft/raft.env` | compose 用的配置：域名、Postgres 密码、DNS 钥匙 |
+| `/data/raft/server.env` | server 进程用的密钥：JWT、agent 密钥加密 key |
+| `/data/raft/state` | 部署状态和日志 |
+| `/data/raft/backups` | 每晚 04:30（北京时间）的 Postgres 备份，保留 14 天 |
+
+两个 env 文件只存在 dell3 上，不进 git。`SLOCK_PROVIDER_CREDENTIAL_KEY` 丢了的话，已保存的 agent API key 就解不开了，要另外备份一份。
+
+## 常用操作（在 dell3 上，用 dell3 用户）
+
+```bash
+cd /data/raft/src/selfhost
+export RAFT_IMAGE_TAG=$(cut -c1-12 /data/raft/state/deployed_sha) RW_IMAGE=$(docker inspect -f '{{.Config.Image}}' raft-risingwave-1)
+alias rc='docker compose --env-file /data/raft/raft.env'
+rc ps                                   # 看各容器状态
+rc logs -f server                       # server 日志
+rc logs server | grep -A8 'DEV EMAIL'   # 没配邮件服务，注册验证和邀请链接都在这里
+bash /data/raft/src/selfhost/bin/deploy.sh                # 手动重新部署当前提交
+RW_REBUILD=1 bash /data/raft/src/selfhost/bin/deploy.sh   # 强制重建 RisingWave（未读数或 Activity 不对时用）
+rm /data/raft/state/failed_sha          # 让定时任务重试上次失败的提交
+```
+
+暂停自动部署：`crontab -e`，注释掉 `raft-selfhost` 那几行。
+
+## 已知限制
+
+- License 规定最多 5 个人类账号，不能开放自助注册。代码本身不拦注册，所以注册链接不要外传，账号由管理员邀请。
+- 所有工作区都是免费套餐：30 天前的消息看不到，上传每月 100MB、单个文件 50MB。升级在代码里只能走 Stripe。
+- Artifacts 功能依赖 Cloudflare，这里是关闭的。
+- 没有接邮件服务，验证和邀请链接只在 server 日志里，见上面的命令。
+
+## dell3 出网
+
+dell3 默认的出网代理 `efflora-task-egress` 的上游已经失效。现在出网走 `ig-clash-tun`（用 dell4 的 clash 订阅），开机时由 systemd 服务 `ig-clash-tun-boot` 自动拉起。如果构建或 `git fetch` 开始连不上外网，先查这个：
+
+```bash
+sudo bash /data/intentgen/clash-tun/ig-clash-tun.sh status
+```
