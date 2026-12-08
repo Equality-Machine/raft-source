@@ -228,7 +228,7 @@ export const userAnalyticsIds = pgTable("user_analytics_ids", {
 export const userAuthIdentities = pgTable("user_auth_identities", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  provider: text("provider", { enum: ["google", "github", "apple"] }).notNull(),
+  provider: text("provider", { enum: ["google", "github", "apple", "feishu"] }).notNull(),
   providerUserId: text("provider_user_id").notNull(),
   providerEmail: text("provider_email"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -304,7 +304,7 @@ export const onboardingEmailJourneys = pgTable("onboarding_email_journeys", {
 export const socialAuthCompletions = pgTable("social_auth_completions", {
   id: uuid("id").primaryKey().$defaultFn(() => randomUUID()),
   codeHash: text("code_hash"),
-  provider: text("provider", { enum: ["google", "github", "apple"] }).notNull(),
+  provider: text("provider", { enum: ["google", "github", "apple", "feishu"] }).notNull(),
   mode: text("mode", { enum: ["login", "link"] }).notNull(),
   intendedAction: text("intended_action", { enum: ["login", "link"] }).notNull(),
   status: text("status", {

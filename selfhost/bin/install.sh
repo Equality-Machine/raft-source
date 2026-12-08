@@ -39,6 +39,10 @@ SLOCK_PROVIDER_CREDENTIAL_KEY=$(openssl rand -base64 32)
 RAFT_PRIVACY_MODE=on
 DEPLOYMENT_ENV=selfhost
 FROM_EMAIL=Raft <noreply@$HOST>
+# 飞书登录（selfhost/README.md「飞书登录」）：填上企业自建应用的凭证，然后重建 server 容器。
+#FEISHU_APP_ID=
+#FEISHU_APP_SECRET=
+#FEISHU_TENANT_KEY=
 ENV
   echo "wrote $RAFT_HOME/server.env"
 fi

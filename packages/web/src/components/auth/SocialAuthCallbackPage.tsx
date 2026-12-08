@@ -26,7 +26,7 @@ import { readSecondFactorChallenge } from "./secondFactorSignIn";
 import type { SecondFactorChallenge } from "./secondFactorSignIn";
 
 function isSocialAuthProviderId(value: string | null): value is SocialAuthProviderId {
-  return value === "google" || value === "github" || value === "apple";
+  return value === "google" || value === "github" || value === "apple" || value === "feishu";
 }
 
 function navigateHome() {
@@ -58,6 +58,8 @@ function getProviderLabel(
       return "GitHub";
     case "apple":
       return "Apple";
+    case "feishu":
+      return "飞书";
     default:
       return formatMessage({ id: "auth.social.providerFallback" });
   }

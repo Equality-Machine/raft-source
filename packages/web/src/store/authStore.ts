@@ -81,7 +81,7 @@ export interface User {
   signupSurveyCompletedAt?: string | null;
   signupRole?: string | null;
   profileSetupSuggestedHandle?: string | null;
-  profileSetupProvider?: "google" | "github" | "apple" | null;
+  profileSetupProvider?: "google" | "github" | "apple" | "feishu" | null;
   preferredLanguage: string | null;
   /** UI display language (app-chrome i18n). Distinct from preferredLanguage. */
   displayLanguage: string | null;

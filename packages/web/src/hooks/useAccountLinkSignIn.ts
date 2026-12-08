@@ -23,7 +23,7 @@ export function useAccountLinkSignIn(): AccountLinkSignIn | undefined {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!pending) return undefined;
-  const providerLabel = { google: "Google", github: "GitHub", apple: "Apple" }[pending.provider];
+  const providerLabel = { google: "Google", github: "GitHub", apple: "Apple", feishu: "飞书" }[pending.provider];
   // refusal-ok (left for the copy-map slice): the callback page and desktop OAuth also end a
   // link on pending_link_account_mismatch, whose local line names the link's email and provider.
   const failureId = failure === "pending_link_expired" ? "auth.accountLink.expired"

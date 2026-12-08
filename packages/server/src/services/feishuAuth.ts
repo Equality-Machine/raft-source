@@ -1,0 +1,128 @@
+// Sign in with Feishu (飞书), this fork's own provider (selfhost/README.md).
+// Unlike Google, GitHub and Apple, which only the cloud edition offers
+// (edition.ts), Feishu is offered in every edition once a Feishu self-built
+// app (企业自建应用) is configured: FEISHU_APP_ID and FEISHU_APP_SECRET.
+//
+// It is ordinary OAuth 2.0 (authorization code), driven by socialAuthService
+// like the others: what is Feishu's own lives here.
+//
+// Who a person is: their union_id, stable across one tenant's apps. The email
+// Feishu returns is the one the tenant's admin imported, which Feishu says is
+// not verified by the person and is not to be used alone as a login
+// credential. So it is only the new account's address: an email that already
+// belongs to an account is a conflict (userService.findExistingSocialLoginUser)
+// that the account's own password has to settle before the two are linked.
+// FEISHU_TENANT_KEY, when set, also refuses anyone from another tenant.
+//
+// Nothing here creates a Human User Account by itself: signing in makes an
+// account in no server, and a seat still takes an admin's invite, under the
+// Raft License's User Limit (services/deploymentUserLimit.ts).
+import type { SocialAuthProfile } from "./socialAuthService";
+
+const AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";
+const TOKEN_URL = "https://open.feishu.cn/open-apis/authen/v2/oauth/token";
+const USER_INFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info";
+/** The permission user_info needs for `email` (开发者后台 → 权限管理: 获取用户邮箱信息). */
+const DEFAULT_SCOPE = "contact:user.email:readonly";
+const REQUEST_TIMEOUT_MS = 10_000;
+
+interface FeishuTokenResponse {
+  code?: number;
+  access_token?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface FeishuUserInfoResponse {
+  code?: number;
+  msg?: string;
+  data?: {
+    name?: string;
+    en_name?: string;
+    avatar_url?: string;
+    avatar_big?: string;
+    open_id?: string;
+    union_id?: string;
+    email?: string;
+    enterprise_email?: string;
+    tenant_key?: string;
+  };
+}
+
+export function isFeishuLoginConfigured(): boolean {
+  return !!process.env.FEISHU_APP_ID && !!process.env.FEISHU_APP_SECRET;
+}
+
+export function feishuAuthorizationUrl(state: string, redirectUri: string): string {
+  const params = new URLSearchParams({
+    client_id: process.env.FEISHU_APP_ID!,
+    response_type: "code",
+    redirect_uri: redirectUri,
+    scope: process.env.FEISHU_OAUTH_SCOPE?.trim() || DEFAULT_SCOPE,
+    state,
+  });
+  return `${AUTHORIZE_URL}?${params.toString()}`;
+}
+
+async function readJson<T>(response: Response, what: string): Promise<T> {
+  try {
+    return await response.json() as T;
+  } catch {
+    throw new Error(`Feishu ${what} failed (${response.status})`);
+  }
+}
+
+export async function exchangeFeishuCode(code: string, redirectUri: string): Promise<{ accessToken: string }> {
+  const response = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      client_id: process.env.FEISHU_APP_ID!,
+      client_secret: process.env.FEISHU_APP_SECRET!,
+      code,
+      redirect_uri: redirectUri,
+    }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const data = await readJson<FeishuTokenResponse>(response, "token exchange");
+  if (data.code !== 0 || !data.access_token) {
+    const detail = data.error_description || data.error || `HTTP ${response.status}`;
+    throw new Error(`Feishu token exchange failed (${data.code ?? response.status}): ${detail}`);
+  }
+  return { accessToken: data.access_token };
+}
+
+export async function fetchFeishuProfile(accessToken: string): Promise<SocialAuthProfile> {
+  const response = await fetch(USER_INFO_URL, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const body = await readJson<FeishuUserInfoResponse>(response, "profile fetch");
+  if (body.code !== 0 || !body.data) {
+    throw new Error(`Feishu profile fetch failed (${body.code ?? response.status}): ${body.msg ?? "no data"}`);
+  }
+  const user = body.data;
+  if (!user.union_id) {
+    throw new Error("Feishu profile is missing union_id");
+  }
+  const tenantKey = process.env.FEISHU_TENANT_KEY?.trim();
+  if (tenantKey && user.tenant_key !== tenantKey) {
+    console.warn(`[feishu] sign-in refused for tenant ${user.tenant_key ?? "(none)"}: not FEISHU_TENANT_KEY`);
+    throw new Error("这个飞书账号不属于本公司，不能登录。");
+  }
+  const email = (user.enterprise_email || user.email || "").trim();
+  if (!email) {
+    throw new Error("你的飞书账号没有邮箱。请让飞书管理员在通讯录里为你填写邮箱后再登录。");
+  }
+  return {
+    provider: "feishu",
+    providerUserId: user.union_id,
+    email,
+    // The tenant's admin set it (see the top of this file); a clash with an
+    // existing account still needs that account's password.
+    emailVerified: true,
+    displayName: user.name || user.en_name || null,
+    avatarUrl: user.avatar_big || user.avatar_url || null,
+  };
+}

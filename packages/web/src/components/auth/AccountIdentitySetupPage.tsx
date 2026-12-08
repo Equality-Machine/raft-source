@@ -428,7 +428,9 @@ export default function AccountIdentitySetupPage({
       ? "GitHub"
       : provider === "apple"
         ? "Apple"
-        : null;
+        : provider === "feishu"
+          ? "飞书"
+          : null;
   // Stryker disable next-line StringLiteral: the label only affects validation copy; pin visibility depends on valid/invalid.
 
   return (

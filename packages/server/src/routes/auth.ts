@@ -132,6 +132,7 @@ import {
   PendingSocialLinkError,
   type PendingSocialLink,
   SocialLoginUnavailableError,
+  socialSignInAvailable,
   isNativeAppleSignInConfigured,
   isSocialAuthProviderConfigured,
   markMobileOAuthCompletionConsumed,
@@ -142,7 +143,6 @@ import {
   verifySocialAuthState,
 } from "../services/socialAuthService";
 import type { SocialAuthMode, SocialAuthProfile, SocialAuthProvider } from "../services/socialAuthService";
-import { socialLoginAllowed } from "../edition";
 import { refuse } from "../lib/refusal";
 import { serviceMessageRefusal } from "./agentRouteRefusals";
 import { parseCanonicalBrowserTimezone } from "../lib/ianaTimezone";
@@ -481,7 +481,7 @@ function socialLoginUnavailableResponse(res: Response, err: unknown): boolean {
 
 /** Refuses a social callback or completion before it reads its code (socialAuthService.assertSocialLoginAllowed). */
 function refuseWithoutSocialLogin(res: Response): boolean {
-  return !socialLoginAllowed() && socialLoginUnavailableResponse(res, new SocialLoginUnavailableError());
+  return !socialSignInAvailable() && socialLoginUnavailableResponse(res, new SocialLoginUnavailableError());
 }
 
 function pendingSocialLinkErrorResponse(res: Response, err: unknown): boolean {
@@ -1040,7 +1040,7 @@ authRouter.get("/providers", async (req, res) => {
     return;
   }
 
-  const providerConfigs = ["google", "github", "apple"]
+  const providerConfigs = ["google", "github", "apple", "feishu"]
     .map((providerId) => getSocialAuthProvider(providerId))
     .filter((provider): provider is NonNullable<typeof provider> => !!provider);
 

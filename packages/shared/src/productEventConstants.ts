@@ -878,7 +878,7 @@ export const DESKTOP_DOWNLOAD_FROM_PARAM = "from";
 export const DESKTOP_DOWNLOAD_FROM_APP = "app";
 
 /** The providers a social sign-up can use (`social_signup_refused.method`): `account_created.method` without `email`. */
-export const SOCIAL_SIGNUP_METHODS = ["google", "github", "apple"] as const;
+export const SOCIAL_SIGNUP_METHODS = ["google", "github", "apple", "feishu"] as const;
 /**
  * Why POST /auth/mobile/oauth/complete refused to create the account
  * (`social_signup_refused.reason`), one per answer the server gives:

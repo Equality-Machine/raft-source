@@ -20,6 +20,8 @@
 const providerGoogleUrl = new URL("../../assets/icons/provider_google.svg", import.meta.url).href;
 const providerGithubUrl = new URL("../../assets/icons/provider_github.svg", import.meta.url).href;
 const providerAppleUrl = new URL("../../assets/icons/provider_apple.svg", import.meta.url).href;
+// Feishu is this fork's own provider (not in botiverse/mobile): a plain mark, not Feishu's logo.
+const providerFeishuUrl = new URL("../../assets/icons/provider_feishu.svg", import.meta.url).href;
 
 export function GoogleLogo({ className = "size-5" }: { className?: string }) {
   return <img src={providerGoogleUrl} alt="" aria-hidden="true" className={`${className} shrink-0`} />;
@@ -31,4 +33,8 @@ export function GitHubLogo({ className = "size-5" }: { className?: string }) {
 
 export function AppleLogo({ className = "size-5" }: { className?: string }) {
   return <img src={providerAppleUrl} alt="" aria-hidden="true" className={`${className} shrink-0 dark:invert`} />;
+}
+
+export function FeishuLogo({ className = "size-5" }: { className?: string }) {
+  return <img src={providerFeishuUrl} alt="" aria-hidden="true" className={`${className} shrink-0`} />;
 }

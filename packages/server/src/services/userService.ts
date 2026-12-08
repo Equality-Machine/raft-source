@@ -268,6 +268,8 @@ function getProviderLabel(provider: SocialAuthProvider): string {
       return "GitHub";
     case "apple":
       return "Apple";
+    case "feishu":
+      return "飞书";
     default:
       return provider;
   }

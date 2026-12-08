@@ -24,7 +24,7 @@ export function parsePendingAccountLink(value: unknown): PendingAccountLink | nu
   const methods = data.signInMethods;
   if (!methods || typeof methods !== "object") return null;
   const m = methods as Record<string, unknown>;
-  if (typeof m.password !== "boolean" || !Array.isArray(m.providers) || !m.providers.every((v) => v === "google" || v === "github" || v === "apple")) return null;
+  if (typeof m.password !== "boolean" || !Array.isArray(m.providers) || !m.providers.every((v) => v === "google" || v === "github" || v === "apple" || v === "feishu")) return null;
   return {
     email: data.email, expiresAt: data.expiresAt,
     signInMethods: { password: m.password, providers: m.providers as SocialAuthProviderId[] },

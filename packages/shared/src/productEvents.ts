@@ -443,7 +443,7 @@ export const PRODUCT_EVENT_REGISTRY = {
     sources: ["server"],
     properties: {
       platform: { type: "enum", values: [...CLIENT_PLATFORMS, "unknown"], required: true },
-      method: { type: "enum", values: ["email", "google", "github", "apple"], required: true },
+      method: { type: "enum", values: ["email", "google", "github", "apple", "feishu"], required: true },
       invited: { type: "boolean", required: true },
       utm_source: CAMPAIGN_TOKEN,
       utm_medium: CAMPAIGN_TOKEN,

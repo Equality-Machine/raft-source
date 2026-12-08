@@ -77,9 +77,31 @@ prepend-rules:
 
 保存后重新应用配置。
 
+## 飞书登录
+
+登录页最上面是「使用 飞书 继续」，邮箱密码登录留在下面作备用。
+
+- **第一次用飞书登录**：会新建一个账号。账号邮箱取飞书通讯录里的企业邮箱；没有企业邮箱就取普通邮箱。之后再登录，都按飞书的 union_id 认人。
+- **飞书邮箱和某个已有账号相同**：要先输一次那个账号的密码，确认后才会把两者绑在一起。因为飞书说明过，通讯录邮箱是管理员导入的，不能单独当登录凭证。
+- **飞书登录只确认“你是谁”**：不会让人自动进工作区。进工作区仍然要管理员邀请。整个部署最多 5 个人类账号，这是 License 的限制，代码里会拦。
+
+在飞书开放平台建应用，只需要做一次：
+
+1. 打开 [开发者后台](https://open.feishu.cn/app)，创建一个企业自建应用。
+2. 在「安全设置 → 重定向 URL」里，添加 `https://raft.efflora-ai.com/api/auth/feishu/callback`。
+3. 在「权限管理」里开通「获取用户邮箱信息」（`contact:user.email:readonly`）。
+   - 如果公司用飞书邮箱，再开通「获取用户受雇信息」（`contact:user.employee:readonly`）。
+   - 然后在 `server.env` 里加一行 `FEISHU_OAUTH_SCOPE=contact:user.email:readonly contact:user.employee:readonly`。
+4. 在「版本管理与发布」里发布一个版本。可用范围选要用 Raft 的人；不在可用范围里的人登录会被飞书拒绝。
+5. 在 dell3 的 `/data/raft/server.env` 里填上 `FEISHU_APP_ID` 和 `FEISHU_APP_SECRET`。
+   - 可选：`FEISHU_TENANT_KEY`，填了以后只放行本公司的飞书账号。
+   - 填完后重建 server 容器：先执行上面「常用操作」里的 `export` 和 `alias`，再运行 `rc up -d --no-deps server`。
+
+没配 `FEISHU_APP_ID` 时，登录页不显示飞书按钮，其他都不受影响。
+
 ## 已知限制
 
-- License 规定最多 5 个人类账号，不能开放自助注册。代码本身不拦注册，所以注册链接不要外传，账号由管理员邀请。
+- License 规定最多 5 个人类账号，不能开放自助注册。代码本身不拦注册，但第 6 个人加入任何工作区时会被代码拒绝。所以注册链接不要外传，账号由管理员邀请。
 - 所有工作区都是免费套餐：30 天前的消息看不到，上传每月 100MB、单个文件 50MB。升级在代码里只能走 Stripe。
 - Artifacts 功能依赖 Cloudflare，这里是关闭的。
 - 没有接邮件服务，验证和邀请链接只在 server 日志里，见上面的命令。

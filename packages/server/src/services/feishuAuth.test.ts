@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { exchangeFeishuCode, feishuAuthorizationUrl, fetchFeishuProfile, isFeishuLoginConfigured } from "./feishuAuth";
+import { getSocialAuthProvider, isSocialAuthProviderConfigured, socialSignInAvailable } from "./socialAuthService";
+
+const ENV_KEYS = ["FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_TENANT_KEY", "FEISHU_OAUTH_SCOPE"] as const;
+const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+const REDIRECT = "https://raft.example.test/api/auth/feishu/callback";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function stubFetch(response: Response) {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    return response;
+  });
+  return calls;
+}
+
+beforeEach(() => {
+  for (const key of ENV_KEYS) delete process.env[key];
+  process.env.FEISHU_APP_ID = "cli_test";
+  process.env.FEISHU_APP_SECRET = "secret_test";
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const key of ENV_KEYS) {
+    if (saved[key] === undefined) delete process.env[key];
+    else process.env[key] = saved[key];
+  }
+});
+
+describe("Feishu sign-in", () => {
+  it("is offered in this edition only once the app is configured", () => {
+    assert.equal(getSocialAuthProvider("feishu")?.label, "飞书");
+    assert.equal(isFeishuLoginConfigured(), true);
+    assert.equal(isSocialAuthProviderConfigured("feishu"), true);
+    assert.equal(socialSignInAvailable(), true);
+    delete process.env.FEISHU_APP_SECRET;
+    assert.equal(isSocialAuthProviderConfigured("feishu"), false);
+  });
+
+  it("asks for the email permission by default, or the configured scope", () => {
+    const url = new URL(feishuAuthorizationUrl("state-1", REDIRECT));
+    assert.equal(url.origin + url.pathname, "https://accounts.feishu.cn/open-apis/authen/v1/authorize");
+    assert.equal(url.searchParams.get("client_id"), "cli_test");
+    assert.equal(url.searchParams.get("response_type"), "code");
+    assert.equal(url.searchParams.get("redirect_uri"), REDIRECT);
+    assert.equal(url.searchParams.get("state"), "state-1");
+    assert.equal(url.searchParams.get("scope"), "contact:user.email:readonly");
+    process.env.FEISHU_OAUTH_SCOPE = "contact:user.email:readonly contact:user.employee:readonly";
+    assert.equal(new URL(feishuAuthorizationUrl("s", REDIRECT)).searchParams.get("scope"), "contact:user.email:readonly contact:user.employee:readonly");
+  });
+
+  it("exchanges the code with a JSON body and returns the user access token", async () => {
+    const calls = stubFetch(jsonResponse({ code: 0, access_token: "u-token", token_type: "Bearer", expires_in: 7200 }));
+    assert.deepEqual(await exchangeFeishuCode("the-code", REDIRECT), { accessToken: "u-token" });
+    assert.equal(calls[0]!.url, "https://open.feishu.cn/open-apis/authen/v2/oauth/token");
+    assert.deepEqual(JSON.parse(String(calls[0]!.init?.body)), {
+      grant_type: "authorization_code",
+      client_id: "cli_test",
+      client_secret: "secret_test",
+      code: "the-code",
+      redirect_uri: REDIRECT,
+    });
+  });
+
+  it("fails the exchange on a non-zero code, with Feishu's description", async () => {
+    stubFetch(jsonResponse({ code: 20065, error: "invalid_grant", error_description: "code already used" }, 400));
+    await assert.rejects(exchangeFeishuCode("used", REDIRECT), /20065.*code already used/);
+  });
+
+  it("maps the profile: union_id, the enterprise email first, the name and big avatar", async () => {
+    stubFetch(jsonResponse({
+      code: 0,
+      data: {
+        name: "张三",
+        avatar_url: "https://img.example/a.png",
+        avatar_big: "https://img.example/big.png",
+        open_id: "ou_1",
+        union_id: "on_1",
+        email: "zhangsan@example.com",
+        enterprise_email: "zhangsan@corp.example",
+        tenant_key: "tenant-a",
+      },
+    }));
+    assert.deepEqual(await fetchFeishuProfile("u-token"), {
+      provider: "feishu",
+      providerUserId: "on_1",
+      email: "zhangsan@corp.example",
+      emailVerified: true,
+      displayName: "张三",
+      avatarUrl: "https://img.example/big.png",
+    });
+  });
+
+  it("falls back to the contact email", async () => {
+    stubFetch(jsonResponse({ code: 0, data: { name: "李四", union_id: "on_2", email: "lisi@example.com" } }));
+    assert.equal((await fetchFeishuProfile("u-token")).email, "lisi@example.com");
+  });
+
+  it("refuses a profile without an email, or without union_id", async () => {
+    stubFetch(jsonResponse({ code: 0, data: { name: "王五", union_id: "on_3" } }));
+    await assert.rejects(fetchFeishuProfile("u-token"), /没有邮箱/);
+    stubFetch(jsonResponse({ code: 0, data: { name: "王五", open_id: "ou_3", email: "w@example.com" } }));
+    await assert.rejects(fetchFeishuProfile("u-token"), /union_id/);
+  });
+
+  it("refuses another tenant when FEISHU_TENANT_KEY is set", async () => {
+    process.env.FEISHU_TENANT_KEY = "tenant-a";
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubFetch(jsonResponse({ code: 0, data: { union_id: "on_4", email: "x@other.example", tenant_key: "tenant-b" } }));
+    await assert.rejects(fetchFeishuProfile("u-token"), /不属于本公司/);
+    stubFetch(jsonResponse({ code: 0, data: { union_id: "on_4", email: "x@corp.example", tenant_key: "tenant-a" } }));
+    assert.equal((await fetchFeishuProfile("u-token")).providerUserId, "on_4");
+  });
+
+  it("fails on a non-zero user_info code", async () => {
+    stubFetch(jsonResponse({ code: 99991663, msg: "Invalid access token" }));
+    await assert.rejects(fetchFeishuProfile("bad"), /99991663.*Invalid access token/);
+  });
+});
