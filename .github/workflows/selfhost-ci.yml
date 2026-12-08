@@ -57,6 +57,11 @@ jobs:
             "$(openssl rand -hex 32)" "$(openssl rand -base64 32)" > "$R/server.env"
           echo "RAFT_HOME=$R" >> "$GITHUB_ENV"
       - name: Deploy with the dell3 script
+        # dell3 builds through Chinese package mirrors; here the same Dockerfile rewrite runs with
+        # the upstream registries, which are the fast ones from GitHub's runners.
+        env:
+          RAFT_NPM_MIRROR: https://registry.npmjs.org
+          RAFT_DEBIAN_MIRROR: http://deb.debian.org
         run: bash selfhost/bin/deploy.sh
       - name: Smoke test the API through Traefik
         run: |

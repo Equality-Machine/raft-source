@@ -17,7 +17,7 @@ export RAFT_DEPLOY_LOCKED=1
 
 note() { echo "$(TZ=Asia/Shanghai date '+%F %T') $*" >> "$LOGS/autodeploy.log"; }
 
-if ! timeout 300 git -C "$SRC" fetch --quiet --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+if ! timeout 900 git -C "$SRC" fetch --quiet --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
   note "git fetch failed"
   exit 0
 fi

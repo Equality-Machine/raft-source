@@ -40,10 +40,16 @@ SHA=$(git -C "$SRC" rev-parse HEAD)
 export RAFT_IMAGE_TAG=${SHA:0:12}
 PREV_SHA=$(cat "$STATE/deployed_sha" 2>/dev/null || true)
 PREV_TAG=${PREV_SHA:0:12}
-# Same RisingWave image raftdev pins (the version upstream tests the CDC/MV graph against).
-RW_IMAGE=$(sed -n 's|^ *"\(risingwavelabs/risingwave@sha256:[0-9a-f]\{64\}\)";\{0,1\}$|\1|p' "$SRC/scripts/dev/raftdev.ts" | head -1)
-[ -n "$RW_IMAGE" ] || { echo "cannot find DEFAULT_RISINGWAVE_IMAGE in scripts/dev/raftdev.ts" >&2; exit 1; }
-export RW_IMAGE
+# Same RisingWave image raftdev pins (the version upstream tests the CDC/MV graph against). It is
+# used under a local tag, so an image loaded with `docker load` (see README) counts as present.
+RW_PINNED=$(sed -n 's|^ *"\(risingwavelabs/risingwave@sha256:[0-9a-f]\{64\}\)";\{0,1\}$|\1|p' "$SRC/scripts/dev/raftdev.ts" | head -1)
+[ -n "$RW_PINNED" ] || { echo "cannot find DEFAULT_RISINGWAVE_IMAGE in scripts/dev/raftdev.ts" >&2; exit 1; }
+RW_DIGEST=${RW_PINNED##*sha256:}
+export RW_IMAGE=raft-selfhost/risingwave:${RW_DIGEST:0:12}
+# Package mirrors for the image builds. Defaults suit dell3 (the route abroad is slow); set them
+# empty to build with upstream's registries unchanged.
+NPM_MIRROR=${RAFT_NPM_MIRROR-https://registry.npmmirror.com}
+DEBIAN_MIRROR=${RAFT_DEBIAN_MIRROR-http://mirrors.aliyun.com}
 STARTED_AT=$(date -u +%FT%TZ)
 SWITCHED=0
 
@@ -79,11 +85,28 @@ log "deploying ${SHA} (previous: ${PREV_SHA:-none})"
 status building "building images"
 
 # ---- 1. images --------------------------------------------------------------------------
+# Upstream's Dockerfile, plus (when mirrors are set) two lines after each node stage's FROM that
+# point corepack, pnpm and apt at the mirrors. The lockfile's integrity hashes still apply.
+dockerfile() {
+  local src=$SRC/packages/$1/Dockerfile out=$STATE/build/$1.Dockerfile
+  if [ -z "$NPM_MIRROR" ]; then echo "$src"; return; fi
+  mkdir -p "$STATE/build"
+  awk -v npm="$NPM_MIRROR" -v deb="$DEBIAN_MIRROR" '
+    { print }
+    /^FROM node:/ {
+      print "ENV COREPACK_NPM_REGISTRY=" npm " PNPM_CONFIG_REGISTRY=" npm
+      if (deb != "") print "RUN sed -i \"s|http://deb.debian.org|" deb "|g\" /etc/apt/sources.list.d/debian.sources"
+    }' "$src" > "$out"
+  grep -q '^ENV COREPACK_NPM_REGISTRY=' "$out" || { echo "no node stage found in $src" >&2; return 1; }
+  echo "$out"
+}
+
 BUILD_AT=$(date -u +%FT%TZ)
 if ! docker image inspect "raft-selfhost/server:$RAFT_IMAGE_TAG" >/dev/null 2>&1; then
   log "building server image"
+  server_dockerfile=$(dockerfile server)
   docker buildx build --load --progress plain \
-    -f "$SRC/packages/server/Dockerfile" -t "raft-selfhost/server:$RAFT_IMAGE_TAG" \
+    -f "$server_dockerfile" -t "raft-selfhost/server:$RAFT_IMAGE_TAG" \
     --build-arg "RAFT_RELEASE_SHA=$SHA" --build-arg "RAFT_BUILD_AT=$BUILD_AT" \
     --build-arg RAFT_RELEASE_BRANCH=main \
     --build-arg RAFT_IMAGE_SOURCE=https://github.com/Equality-Machine/raft-source \
@@ -94,13 +117,19 @@ if ! docker image inspect "raft-selfhost/web:$RAFT_IMAGE_TAG" >/dev/null 2>&1; t
   # The web Dockerfile has no build arg for this; Vite reads it from .env.production.local.
   # `production` makes the "add a computer" command carry --server-url https://$RAFT_HOST.
   printf 'VITE_DEPLOYMENT_ENV=production\n' > "$SRC/packages/web/.env.production.local"
+  web_dockerfile=$(dockerfile web)
   docker buildx build --load --progress plain \
-    -f "$SRC/packages/web/Dockerfile" -t "raft-selfhost/web:$RAFT_IMAGE_TAG" \
+    -f "$web_dockerfile" -t "raft-selfhost/web:$RAFT_IMAGE_TAG" \
     --build-arg VITE_API_URL= \
     --build-arg "VITE_COMMIT_SHA=$SHA" --build-arg "VITE_BUILD_AT=$BUILD_AT" \
     --build-arg VITE_RELEASE_BRANCH=main --build-arg "VITE_FRONTEND_RELEASE_ID=$RAFT_IMAGE_TAG" \
     "$SRC"
   rm -f "$SRC/packages/web/.env.production.local"
+fi
+if ! docker image inspect "$RW_IMAGE" >/dev/null 2>&1; then
+  log "pulling $RW_PINNED"
+  docker pull "$RW_PINNED"
+  docker tag "$RW_PINNED" "$RW_IMAGE"
 fi
 
 # ---- 2. database ------------------------------------------------------------------------
@@ -114,7 +143,7 @@ compose run --rm --no-deps -T -v "$SELF/scripts:/selfhost:ro" server \
 # RisingWave only holds views derived from Postgres, so it is rebuilt from scratch (upstream's
 # local bootstrap) whenever its definitions, the RisingWave image or the Postgres schema change.
 RW_HASH=$({
-  echo "$RW_IMAGE"
+  echo "$RW_PINNED"
   git -C "$SRC" ls-tree -r HEAD -- infra/risingwave scripts/dev/raftdev-risingwave-bootstrap.ts \
     packages/server/scripts/bootstrap-risingwave-local.ts packages/server/scripts/risingwave-bootstrap-barrier.ts \
     packages/server/drizzle/meta/_journal.json selfhost/risingwave.toml
