@@ -1,0 +1,132 @@
+# Raft self-hosted stack on dell3 (Equality-Machine fork). Driven by bin/deploy.sh:
+# do not `docker compose up` this by hand without RAFT_IMAGE_TAG / RW_IMAGE set.
+# Interpolation variables come from /data/raft/raft.env (passed with --env-file) and deploy.sh;
+# the server process itself only gets /data/raft/server.env plus the values below, so the DNS key stays with Traefik.
+name: raft
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "50m", max-file: "5" }
+
+services:
+  postgres:
+    <<: [*restart, *logging]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: slock
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in env file}
+    # RisingWave reads Postgres through logical replication (CDC).
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_slot_wal_keep_size=2GB
+      - -c
+      - max_connections=200
+    shm_size: 256m
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Host loopback only: used by the RisingWave bootstrap (it insists on loopback URLs) and for ops.
+    ports:
+      - "127.0.0.1:${PG_HOST_PORT:-25432}:5432"
+    networks:
+      default:
+        # bootstrap-risingwave-local.ts requires the CDC host to look like a raftdev Postgres container.
+        aliases: [slock-dev-selfhost-pg]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d slock"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  risingwave:
+    <<: [*restart, *logging]
+    image: ${RW_IMAGE:?RW_IMAGE is set by deploy.sh from scripts/dev/raftdev.ts}
+    command:
+      - single_node
+      - --total-memory-bytes
+      - "${RW_MEMORY_BYTES:-4294967296}"
+      - --config-path
+      - /etc/risingwave/risingwave.toml
+    volumes:
+      - ./risingwave.toml:/etc/risingwave/risingwave.toml:ro
+      - rwdata:/root/.risingwave
+    ports:
+      - "127.0.0.1:${RW_HOST_PORT:-24566}:4566"
+    mem_limit: ${RW_MEM_LIMIT:-5g}
+    memswap_limit: ${RW_MEM_LIMIT:-5g}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/4566' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  server:
+    <<: [*restart, *logging]
+    image: raft-selfhost/server:${RAFT_IMAGE_TAG:?RAFT_IMAGE_TAG is set by deploy.sh}
+    env_file: ${RAFT_SERVER_ENV_FILE:-/data/raft/server.env}
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/slock
+      RISINGWAVE_DATABASE_URL: postgresql://root@risingwave:4566/dev
+      APP_URL: https://${RAFT_HOST}
+      SERVER_URL: https://${RAFT_HOST}
+      CORS_ORIGIN: https://${RAFT_HOST}
+      UPLOADS_DIR: /var/lib/raft/uploads
+    volumes:
+      - uploads:/var/lib/raft/uploads
+    depends_on:
+      postgres: { condition: service_healthy }
+      risingwave: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/livez').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      retries: 6
+
+  web:
+    <<: [*restart, *logging]
+    image: raft-selfhost/web:${RAFT_IMAGE_TAG:?RAFT_IMAGE_TAG is set by deploy.sh}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  traefik:
+    <<: [*restart, *logging]
+    image: traefik:v3
+    environment:
+      RAFT_HOST: ${RAFT_HOST}
+      ALICLOUD_ACCESS_KEY: ${ALICLOUD_ACCESS_KEY:?ALICLOUD_ACCESS_KEY missing in env file}
+      ALICLOUD_SECRET_KEY: ${ALICLOUD_SECRET_KEY:?ALICLOUD_SECRET_KEY missing in env file}
+      ALICLOUD_REGION_ID: cn-hangzhou
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - acme:/acme
+    depends_on:
+      - server
+      - web
+
+volumes:
+  pgdata:
+  rwdata:
+  uploads:
+  acme:

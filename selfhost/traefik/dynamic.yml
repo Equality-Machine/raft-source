@@ -1,0 +1,31 @@
+# Routing. The server owns these path prefixes (packages/server/src/app.ts, server.ts and the Vite dev proxy);
+# everything else is the web app (SPA, served by its own nginx).
+http:
+  routers:
+    raft-server:
+      entryPoints: [websecure]
+      rule: >-
+        Host(`{{ env "RAFT_HOST" }}`) && (
+        PathPrefix(`/api`) || PathPrefix(`/internal`) || PathPrefix(`/socket.io`) ||
+        PathPrefix(`/daemon`) || PathPrefix(`/share`) || PathPrefix(`/oidc`) ||
+        PathPrefix(`/.well-known/openid-configuration`) || Path(`/livez`) || Path(`/health`))
+      service: raft-server
+      tls:
+        certResolver: le
+        domains:
+          - main: '{{ env "RAFT_HOST" }}'
+    raft-web:
+      entryPoints: [websecure]
+      rule: Host(`{{ env "RAFT_HOST" }}`)
+      service: raft-web
+      tls:
+        certResolver: le
+  services:
+    raft-server:
+      loadBalancer:
+        servers:
+          - url: http://server:3001
+    raft-web:
+      loadBalancer:
+        servers:
+          - url: http://web:80
