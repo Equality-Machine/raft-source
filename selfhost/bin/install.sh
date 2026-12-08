@@ -2,7 +2,7 @@
 # One-time setup of the Raft deployment on dell3, as the dell3 user (needs docker group).
 # /data/raft must exist and belong to this user (sudo mkdir /data/raft && sudo chown dell3: /data/raft).
 #
-#   ALICLOUD_ACCESS_KEY=... ALICLOUD_SECRET_KEY=... bash install.sh
+#   ALICLOUD_ACCESS_KEY=... ALICLOUD_SECRET_KEY=... bash install.sh   (keys only needed the first time)
 #
 # Creates /data/raft/{src,bin,state,backups}, the env files (secrets generated here, never in git)
 # and the cron entries. Safe to rerun: existing env files and the checkout are kept.
@@ -47,6 +47,8 @@ umask 022
 for f in autodeploy.sh backup.sh; do install -m 755 "$HERE/$f" "$RAFT_HOME/bin/$f"; done
 
 # Cron: autodeploy every 2 minutes, Postgres dump daily at 04:30 Beijing time (host TZ adjusted).
+# RAFT_INSTALL_CRON=0 skips it (e.g. before selfhost/ is on main: autodeploy follows main).
+if [ "${RAFT_INSTALL_CRON:-1}" != 1 ]; then echo "cron not installed (RAFT_INSTALL_CRON=0)"; exit 0; fi
 hour=$(date -d 'TZ="Asia/Shanghai" 04:30' +%-H)
 block="# BEGIN raft-selfhost (managed by selfhost/bin/install.sh)
 */2 * * * * $RAFT_HOME/bin/autodeploy.sh >/dev/null 2>&1
