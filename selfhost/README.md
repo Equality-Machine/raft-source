@@ -73,9 +73,23 @@ rm /data/raft/state/failed_sha          # 让定时任务重试上次失败的�
 - Artifacts 功能依赖 Cloudflare，这里是关闭的。
 - 没有接邮件服务，验证和邀请链接只在 server 日志里，见上面的命令。
 
-## dell3 出网
+## dell3 出网和镜像源
 
-dell3 默认的出网代理 `efflora-task-egress` 的上游已经失效。现在出网走 `ig-clash-tun`（用 dell4 的 clash 订阅），开机时由 systemd 服务 `ig-clash-tun-boot` 自动拉起。如果构建或 `git fetch` 开始连不上外网，先查这个：
+dell3 默认的出网代理 `efflora-task-egress` 的上游已经失效。现在出网走 `ig-clash-tun`（用 dell4 的 clash 订阅），开机时由 systemd 服务 `ig-clash-tun-boot` 自动拉起。这条线路很慢：2026-12 实测只有一个节点能用，约 30KB/s。所以：
+
+- 构建时 `deploy.sh` 会在上游 Dockerfile 每个 node 阶段的 `FROM` 后面插两行，让 corepack/pnpm 走 npmmirror、apt 走阿里云源，速度有几 MB/s。依赖仍然由 lockfile 里的哈希校验。要换镜像源，可以设 `RAFT_NPM_MIRROR` / `RAFT_DEBIAN_MIRROR`；设成空值就完全用上游的源。
+- **基础镜像**（`node:<版本>-bookworm-slim`、`nginx:<版本>-alpine`、`postgres:17-alpine`、`traefik:v3`、RisingWave）在 dell3 上直接 `docker pull` 非常慢。上游升级这些版本时，部署会卡在拉镜像这一步。这时在一台网络快的机器上（不需要开 Docker Desktop）下载好再传过去：
+
+  ```bash
+  brew install crane
+  crane pull --platform linux/amd64 node:24.22.3-bookworm-slim node.tar   # 版本号以 Dockerfile 为准
+  cat node.tar | ssh dell3@192.168.101.41 docker load
+  # RisingWave 是按 digest 固定的，加载后要打成 deploy.sh 用的本地标签：
+  crane pull --platform linux/amd64 risingwavelabs/risingwave@sha256:<digest> rw.tar
+  cat rw.tar | ssh dell3@192.168.101.41 'docker load && docker tag <load 输出里的镜像名> raft-selfhost/risingwave:<digest 前 12 位>'
+  ```
+
+如果 `git fetch` 或构建连不上外网，先检查出网：
 
 ```bash
 sudo bash /data/intentgen/clash-tun/ig-clash-tun.sh status
