@@ -54,7 +54,7 @@ dell3 上的目录：
 
 ```bash
 cd /data/raft/src/selfhost
-export RAFT_IMAGE_TAG=$(cut -c1-12 /data/raft/state/deployed_sha) RW_IMAGE=$(docker inspect -f '{{.Config.Image}}' raft-risingwave-1)
+export RAFT_IMAGE_TAG=$(cat /data/raft/state/deployed_tag) RW_IMAGE=$(docker inspect -f '{{.Config.Image}}' raft-risingwave-1)
 alias rc='docker compose --env-file /data/raft/raft.env'
 rc ps                                   # 看各容器状态
 rc logs -f server                       # server 日志
@@ -65,6 +65,17 @@ rm /data/raft/state/failed_sha          # 让定时任务重试上次失败的�
 ```
 
 暂停自动部署：`crontab -e`，注释掉 `raft-selfhost` 那几行。
+
+## 访问不了？（电脑开着 Clash 的 TUN 模式）
+
+`raft.efflora-ai.com` 在公网 DNS 上解析到内网 IP `192.168.101.41`，公司内网直接能打开。但如果电脑上的 Clash（Clash Verge 等）开了 TUN + fake-ip，这个域名会落到兜底规则走海外节点，结果打不开。解决办法是加一条直连规则，放在其他规则前面。Clash Verge 里在「订阅 → 全局扩展覆写配置（Merge）」加：
+
+```yaml
+prepend-rules:
+  - DOMAIN,raft.efflora-ai.com,DIRECT
+```
+
+保存后重新应用配置。
 
 ## 已知限制
 

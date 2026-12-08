@@ -37,9 +37,13 @@ set +a
 : "${RAFT_HOST:?RAFT_HOST missing in $RAFT_ENV_FILE}" "${POSTGRES_PASSWORD:?}"
 
 SHA=$(git -C "$SRC" rev-parse HEAD)
-export RAFT_IMAGE_TAG=${SHA:0:12}
+# Images are tagged by the content of what goes into them, so a commit that only touches docs or
+# CI reuses the images already built instead of rebuilding for ~20 minutes on dell3.
+RAFT_IMAGE_TAG=$(git -C "$SRC" ls-tree -r HEAD \
+  | awk -F '\t' '$2 !~ /^(\.github\/|selfhost\/README\.md$|[^\/]+\.md$)/' | sha256sum | cut -c1-12)
+export RAFT_IMAGE_TAG
 PREV_SHA=$(cat "$STATE/deployed_sha" 2>/dev/null || true)
-PREV_TAG=${PREV_SHA:0:12}
+PREV_TAG=$(cat "$STATE/deployed_tag" 2>/dev/null || echo "${PREV_SHA:0:12}")
 # Same RisingWave image raftdev pins (the version upstream tests the CDC/MV graph against). It is
 # used under a local tag, so an image loaded with `docker load` (see README) counts as present.
 RW_PINNED=$(sed -n 's|^ *"\(risingwavelabs/risingwave@sha256:[0-9a-f]\{64\}\)";\{0,1\}$|\1|p' "$SRC/scripts/dev/raftdev.ts" | head -1)
@@ -81,7 +85,7 @@ on_error() {
 }
 trap on_error ERR
 
-log "deploying ${SHA} (previous: ${PREV_SHA:-none})"
+log "deploying ${SHA} as images ${RAFT_IMAGE_TAG} (previous: ${PREV_SHA:-none})"
 status building "building images"
 
 # ---- 1. images --------------------------------------------------------------------------
@@ -212,6 +216,7 @@ fi
 
 # ---- 5. done ------------------------------------------------------------------------------
 echo "$SHA" > "$STATE/deployed_sha"
+echo "$RAFT_IMAGE_TAG" > "$STATE/deployed_tag"
 rm -f "$STATE/failed_sha"
 for f in autodeploy.sh backup.sh; do
   install -m 755 "$SELF/bin/$f" "$RAFT_HOME/bin/$f.new" && mv -f "$RAFT_HOME/bin/$f.new" "$RAFT_HOME/bin/$f"
