@@ -87,6 +87,7 @@ import {
 } from "@botiverse/raft-shared";
 import { getRegistrationBlockedReason } from "../services/registrationPolicy";
 import { passwordSignInOffered } from "../services/feishuAuth";
+import { autoJoinReturnTo, autoJoinServerAfterSignIn } from "../services/autoJoinServer";
 import {
   createAvatarUpload,
   MAX_PROFILE_AVATAR_BYTES,
@@ -394,6 +395,13 @@ async function sendPasswordSignIn(
   });
 }
 
+function autoJoinDeps(req: Request): { io?: SocketServer; agentOrchestrator?: AgentOrchestrator } {
+  return {
+    io: req.app.get("io") as SocketServer | undefined,
+    agentOrchestrator: req.app.get("agentOrchestrator") as AgentOrchestrator | undefined,
+  };
+}
+
 async function sendWebSocialSignIn(
   req: Request,
   res: Response,
@@ -420,10 +428,13 @@ async function sendWebSocialSignIn(
     sessionId: session.sessionId,
     accessTokenTtlSeconds: ttlSeconds,
   });
+  // This fork: everyone who signs in joins AUTO_JOIN_SERVER_SLUG's Server and,
+  // coming from the root, lands in it (services/autoJoinServer.ts).
+  const joinedSlug = await autoJoinServerAfterSignIn(autoJoinDeps(req), userId);
   res.json({
     provider: signedIn.provider,
     mode: "login",
-    returnTo: signedIn.returnTo,
+    returnTo: autoJoinReturnTo(signedIn.returnTo, joinedSlug),
     accessToken,
     refreshToken: session.refreshToken,
     ...(linkedProvider ? { linkedProvider } : {}),
@@ -446,6 +457,7 @@ async function sendMobileSocialSignIn(
     sessionExpiresAt: session.expiresAt,
   });
   traceMobileSocialSignIn(req, user.id, session, ttlSeconds);
+  await autoJoinServerAfterSignIn(autoJoinDeps(req), user.id);
   res.json({
     user,
     provider: signedIn.provider,

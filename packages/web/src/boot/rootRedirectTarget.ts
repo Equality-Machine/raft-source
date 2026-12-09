@@ -15,7 +15,8 @@ export interface ConfirmedRootRedirect {
 /**
  * Resolves the post-auth root (`/`) redirect destination strictly from the
  * network-confirmed server list. Returns null when the server list is still
- * loading, the picker was explicitly requested, or no remembered server exists.
+ * loading, the picker was explicitly requested, or no remembered server exists
+ * and the person is not in exactly one.
  */
 export function resolveConfirmedRootRedirect({
   loading,
@@ -54,7 +55,10 @@ export function resolveConfirmedRootRedirect({
       server: slug ? servers.find((s) => s.slug === slug) ?? null : null,
     };
   }
-  const lastServer = lastSlug ? servers.find((s) => s.slug === lastSlug) ?? null : null;
+  // This fork: someone in exactly one Server opens it without the picker. Everyone who signs in joins the
+  // deployment's Server (the server's services/autoJoinServer.ts), so a new browser lands there too.
+  const lastServer = (lastSlug ? servers.find((s) => s.slug === lastSlug) ?? null : null)
+    ?? (servers.length === 1 ? servers[0]! : null);
   if (!lastServer) return null;
   return {
     path: serverEntryPath({
