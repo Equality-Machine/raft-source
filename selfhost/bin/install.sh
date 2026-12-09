@@ -45,6 +45,8 @@ FROM_EMAIL=Raft <noreply@$HOST>
 #FEISHU_APP_SECRET=
 #FEISHU_TENANT_KEY=
 #PASSWORD_LOGIN=on
+# 每个登录的人都自动加入这个工作区（填工作区的 slug，比如 efflora）。
+#AUTO_JOIN_SERVER_SLUG=
 ENV
   echo "wrote $RAFT_HOME/server.env"
 fi

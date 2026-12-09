@@ -26,8 +26,9 @@
 // sets PASSWORD_LOGIN=on.
 //
 // Nothing here creates a Human User Account by itself: signing in makes an
-// account in no server, and a seat still takes an admin's invite, under the
-// Raft License's User Limit (services/deploymentUserLimit.ts).
+// account in no server. A seat takes an admin's invite, or the operator's
+// AUTO_JOIN_SERVER_SLUG (services/autoJoinServer.ts), always under the Raft
+// License's User Limit (services/deploymentUserLimit.ts).
 import type { SocialAuthProfile } from "./socialAuthService";
 
 const AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";
