@@ -37,6 +37,7 @@ git push origin main      # 推上去后 CI 会跑，dell3 也会自动部署
 | `web` | 上游的 `packages/web/Dockerfile`，在 dell3 上构建 |
 | `postgres` | Postgres 17，开了逻辑复制，给 RisingWave 同步数据用 |
 | `risingwave` | 算未读数和收件箱的物化视图，用 raftdev 固定的那个镜像版本 |
+| `redis` | Redis 7，只在容器网络里，不开端口。必须有：server 要在 Redis 里登记每台电脑的连接归哪个进程，没有 Redis 时电脑连上来会被断开（`replica_registration_failed`），一直显示离线 |
 
 dell3 上的目录：
 
@@ -159,7 +160,7 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 dell3 默认的出网代理 `efflora-task-egress` 的上游已经失效。现在出网走 `ig-clash-tun`（用 dell4 的 clash 订阅），开机时由 systemd 服务 `ig-clash-tun-boot` 自动拉起。这条线路很慢：2026-12 实测只有一个节点能用，约 30KB/s。所以：
 
 - 构建时 `deploy.sh` 会在上游 Dockerfile 每个 node 阶段的 `FROM` 后面插两行，让 corepack/pnpm 走 npmmirror、apt 走阿里云源，速度有几 MB/s。依赖仍然由 lockfile 里的哈希校验。要换镜像源，可以设 `RAFT_NPM_MIRROR` / `RAFT_DEBIAN_MIRROR`；设成空值就完全用上游的源。
-- **基础镜像**（`node:<版本>-bookworm-slim`、`nginx:<版本>-alpine`、`postgres:17-alpine`、`traefik:v3`、RisingWave）在 dell3 上直接 `docker pull` 非常慢。上游升级这些版本时，部署会卡在拉镜像这一步。这时在一台网络快的机器上（不需要开 Docker Desktop）下载好再传过去：
+- **基础镜像**（`node:<版本>-bookworm-slim`、`nginx:<版本>-alpine`、`postgres:17-alpine`、`redis:7-alpine`、`traefik:v3`、RisingWave）在 dell3 上直接 `docker pull` 非常慢。上游升级这些版本时，部署会卡在拉镜像这一步。这时在一台网络快的机器上（不需要开 Docker Desktop）下载好再传过去：
 
   ```bash
   brew install crane
