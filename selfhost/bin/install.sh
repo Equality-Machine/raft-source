@@ -40,9 +40,11 @@ RAFT_PRIVACY_MODE=on
 DEPLOYMENT_ENV=selfhost
 FROM_EMAIL=Raft <noreply@$HOST>
 # 飞书登录（selfhost/README.md「飞书登录」）：填上企业自建应用的凭证，然后重建 server 容器。
+# 配好后飞书是唯一的登录方式；要临时打开邮箱密码登录，加 PASSWORD_LOGIN=on。
 #FEISHU_APP_ID=
 #FEISHU_APP_SECRET=
 #FEISHU_TENANT_KEY=
+#PASSWORD_LOGIN=on
 ENV
   echo "wrote $RAFT_HOME/server.env"
 fi
