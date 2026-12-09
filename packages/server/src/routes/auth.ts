@@ -86,6 +86,7 @@ import {
   type TimeFormatPreference,
 } from "@botiverse/raft-shared";
 import { getRegistrationBlockedReason } from "../services/registrationPolicy";
+import { passwordSignInOffered } from "../services/feishuAuth";
 import {
   createAvatarUpload,
   MAX_PROFILE_AVATAR_BYTES,
@@ -482,6 +483,17 @@ function socialLoginUnavailableResponse(res: Response, err: unknown): boolean {
 /** Refuses a social callback or completion before it reads its code (socialAuthService.assertSocialLoginAllowed). */
 function refuseWithoutSocialLogin(res: Response): boolean {
   return !socialSignInAvailable() && socialLoginUnavailableResponse(res, new SocialLoginUnavailableError());
+}
+
+/**
+ * Where Feishu is configured it is this deployment's only way in
+ * (services/feishuAuth.ts): password sign-in and sign-up, password reset and
+ * passkey sign-in are refused, unless PASSWORD_LOGIN=on.
+ */
+function refuseWithoutPasswordSignIn(res: Response): boolean {
+  if (passwordSignInOffered()) return false;
+  refuse(res, 403, { code: "password_sign_in_off", error: "这里只能用飞书登录。" });
+  return true;
 }
 
 function pendingSocialLinkErrorResponse(res: Response, err: unknown): boolean {
@@ -922,6 +934,7 @@ async function completeMobileOAuthResponse(req: Request, res: Response, params: 
 
 // Register
 authRouter.post("/register", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   const registrationBlockedReason = getRegistrationBlockedReason();
   if (registrationBlockedReason) {
     refuse(res, 403, { code: "registration_disabled", error: registrationBlockedReason });
@@ -1056,7 +1069,11 @@ authRouter.get("/providers", async (req, res) => {
   // License allows. Signing up still works; joining is what is refused.
   const deploymentUserLimitReached = await isDeploymentUserLimitReached().catch(() => false);
 
-  res.json({ providers, sso, deploymentUserLimitReached });
+  // Off where Feishu is the only way in: the sign-in page shows no email form,
+  // sign-up, reset or passkey (services/feishuAuth.ts passwordSignInOffered).
+  const passwordSignIn = passwordSignInOffered();
+
+  res.json({ providers, sso, deploymentUserLimitReached, passwordSignIn });
 });
 
 authRouter.get("/identities", requireAuth, async (req, res) => {
@@ -1611,6 +1628,7 @@ authRouter.post("/:provider/complete", async (req, res, next) => {
 
 // Login
 authRouter.post("/login", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   const body = parseEmailLoginRequest(req.body, res);
   if (!body) return;
   req.body = body;
@@ -1809,6 +1827,7 @@ function sendPasskeySignInError(req: Request, res: Response, err: unknown, failu
 }
 
 authRouter.post("/passkey/options", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   const rp = parsePasskeyRpGroup(req.body?.rp);
   if (rp === null) {
     refuse(res, 400, { code: "invalid_request", error: "rp must be \"current\" or \"legacy\"." });
@@ -1823,6 +1842,7 @@ authRouter.post("/passkey/options", async (req, res) => {
 });
 
 authRouter.post("/passkey/verify", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   const challenge = parseAuthChallengeToken(req.body?.challenge);
   const response = parsePasskeyAssertionResponse(req.body?.response);
   if (!challenge || !response) {
@@ -2531,6 +2551,7 @@ authRouter.post("/resend-verification", requireAuth, async (req, res) => {
 
 // Forgot password — request reset
 authRouter.post("/forgot-password", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   try {
     const { email } = req.body;
     if (!email) {
@@ -2558,6 +2579,7 @@ authRouter.post("/forgot-password", async (req, res) => {
 // only the safe side), so the answer is totals only (SecurityRevokePreviewTotals: no names, ids
 // or server names; Tenny, #triage:#605 msg d6301b76).
 authRouter.post("/reset-password/disconnect-preview", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   res.setHeader("Cache-Control", "no-store");
   try {
     const token = typeof req.body?.token === "string" ? req.body.token : "";
@@ -2576,6 +2598,7 @@ authRouter.post("/reset-password/disconnect-preview", async (req, res) => {
 
 // Reset password with token
 authRouter.post("/reset-password", async (req, res) => {
+  if (refuseWithoutPasswordSignIn(res)) return;
   try {
     const { token, password } = req.body;
     if (!token || !password) {

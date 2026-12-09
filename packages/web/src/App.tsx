@@ -71,6 +71,7 @@ import {
 import { isChangePasswordIntentPath, serverEntryPath } from "./utils/changePasswordNavigation";
 import { NavigationDepthTracker, useAppNavigate, useHasInAppPageBehind } from "./hooks/useAppNavigate";
 import { useJoinCommunityFlow } from "./hooks/useJoinCommunityFlow";
+import { passwordSignInOffered } from "./hooks/useAuthProviders";
 import { bootRequestsServerListEarly, isAuthHandoffPage, opensServerFrame } from "./boot/serverFrame";
 import { ArtifactLinkLoading, backPastArtifactFrame, artifactPermalinkTargetOf, artifactShortAddressOf, loadArtifactPermalink, loadPublicArtifactPage } from "./apps/artifacts";
 import {
@@ -1415,9 +1416,10 @@ export function AppShell() {
       );
     } else if (externalInviteToken && !externalInviteLandingDismissed) {
       content = <Landing><ExternalInviteLandingPage token={externalInviteToken} onChoose={leaveExternalInviteLanding} /></Landing>;
-    } else if (authView === "register") {
+    } else if (authView === "register" && passwordSignInOffered()) {
+      // Where Feishu is the only way in, sign-up and reset are the sign-in page (its Feishu button makes the account).
       content = <Landing><RegisterPage onSwitchToLogin={showLogin} /></Landing>;
-    } else if (authView === "forgot-password") {
+    } else if (authView === "forgot-password" && passwordSignInOffered()) {
       content = <Landing><ForgotPasswordPage onBack={showLogin} /></Landing>;
     } else {
       // On a canonical Artifact link, why sign-in: back after #250 because it tells people what's happening

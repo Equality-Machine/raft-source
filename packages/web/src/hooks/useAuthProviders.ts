@@ -40,18 +40,51 @@ function rememberProviderCount(providers: AuthProvider[]): void {
   }
 }
 
+/**
+ * Whether the deployment offers email-and-password sign-in, sign-up, password
+ * reset and passkeys: not where Feishu is its only way in (the server's
+ * services/feishuAuth.ts passwordSignInOffered). Remembered on this device, so
+ * a sign-in page that comes back doesn't flash the email form while
+ * `/auth/providers` is on its way; a first visit assumes it is offered.
+ */
+export const PASSWORD_SIGN_IN_STORAGE = "raft:password-sign-in:v1";
+
+function rememberedPasswordSignIn(): boolean {
+  try {
+    return localStorage.getItem(PASSWORD_SIGN_IN_STORAGE) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function rememberPasswordSignIn(offered: boolean): void {
+  try {
+    localStorage.setItem(PASSWORD_SIGN_IN_STORAGE, offered ? "on" : "off");
+  } catch {
+    // Private mode, quota: the next visit assumes it is offered.
+  }
+}
+
 let cachedProviders: AuthProvider[] | null = null;
 let providersRequest: Promise<AuthProvider[]> | null = null;
 /** Some Server offers single sign-on (RFC 083): the sign-in page shows "Continue with SSO". */
 let ssoOffered = false;
 /** The source-available deployment is at the Raft License's user limit: the sign-up page says so (signing up still works). */
 let deploymentUserLimitReached = false;
+/** The server's answer once it came; until then, what this device remembers. */
+let passwordSignIn: boolean | null = null;
+
+/** Whether email-and-password sign-in, sign-up and reset are offered: the sign-up and reset pages ask before they show. */
+export function passwordSignInOffered(): boolean {
+  return passwordSignIn ?? rememberedPasswordSignIn();
+}
 
 export function __resetAuthProvidersForTest(): void {
   cachedProviders = null;
   providersRequest = null;
   ssoOffered = false;
   deploymentUserLimitReached = false;
+  passwordSignIn = null;
 }
 
 function isSocialAuthProviderId(value: unknown): value is SocialAuthProviderId {
@@ -81,6 +114,9 @@ async function fetchAuthProviders(): Promise<AuthProvider[]> {
       .then(({ data }) => {
         ssoOffered = (data as { sso?: unknown } | null)?.sso === true;
         deploymentUserLimitReached = (data as { deploymentUserLimitReached?: unknown } | null)?.deploymentUserLimitReached === true;
+        // Absent (an older server): offered, as it always was.
+        passwordSignIn = (data as { passwordSignIn?: unknown } | null)?.passwordSignIn !== false;
+        rememberPasswordSignIn(passwordSignIn);
         const providers = normalizeProviders(data);
         rememberProviderCount(providers);
         return providers;
@@ -140,5 +176,6 @@ export function useAuthProviders() {
     expectedCount,
     ssoOffered: !loading && ssoOffered,
     deploymentUserLimitReached: !loading && deploymentUserLimitReached,
+    passwordSignIn: passwordSignInOffered(),
   };
 }

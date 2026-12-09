@@ -79,9 +79,10 @@ prepend-rules:
 
 ## 飞书登录
 
-登录页最上面是「使用 飞书 继续」，邮箱密码登录留在下面作备用。
+配好飞书以后，**飞书是唯一的登录方式**：登录页只有「使用 飞书 继续」一个按钮。邮箱密码登录、注册、找回密码、通行密钥（passkey）在页面上都不出现，服务端也会拒绝（`password_sign_in_off`）。确实需要临时打开时，在 `server.env` 里加 `PASSWORD_LOGIN=on`，再重建 server。
 
 - **第一次用飞书登录**：会新建一个账号。账号邮箱取飞书通讯录里的企业邮箱；没有企业邮箱就取普通邮箱。之后再登录，都按飞书的 union_id 认人。
+- **飞书没给邮箱**：账号照样建，邮箱填一个占位地址 `<union_id>@feishu.invalid`，这个地址收不到邮件。原因可能是这个人在飞书里没有邮箱，也可能是应用只开了「应用身份」的邮箱权限，没开「用户身份」的。这种人不能用「按邮箱邀请」加入工作区，要用**邀请链接**。server 日志里会记一行 `[feishu] user_info has no email`，列出飞书返回了哪些字段。
 - **飞书邮箱和某个已有账号相同**：要先输一次那个账号的密码，确认后才会把两者绑在一起。因为飞书说明过，通讯录邮箱是管理员导入的，不能单独当登录凭证。
 - **飞书登录只确认“你是谁”**：不会让人自动进工作区。进工作区仍然要管理员邀请。整个部署最多 5 个人类账号，这是 License 的限制，代码里会拦。
 
@@ -89,7 +90,7 @@ prepend-rules:
 
 1. 打开 [开发者后台](https://open.feishu.cn/app)，创建一个企业自建应用。
 2. 在「安全设置 → 重定向 URL」里，添加 `https://raft.efflora-ai.com/api/auth/feishu/callback`。
-3. 在「权限管理」里开通「获取用户邮箱信息」（`contact:user.email:readonly`）。
+3. 在「权限管理」里开通「获取用户邮箱信息」（`contact:user.email:readonly`），**要勾「用户身份」**。只勾「应用身份」时，登录拿不到邮箱，账号会用占位地址。
    - 如果公司用飞书邮箱，再开通「获取用户受雇信息」（`contact:user.employee:readonly`）。
    - 然后在 `server.env` 里加一行 `FEISHU_OAUTH_SCOPE=contact:user.email:readonly contact:user.employee:readonly`。
 4. 在「版本管理与发布」里发布一个版本。可用范围选要用 Raft 的人；不在可用范围里的人登录会被飞书拒绝。

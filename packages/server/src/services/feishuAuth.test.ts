@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { exchangeFeishuCode, feishuAuthorizationUrl, fetchFeishuProfile, isFeishuLoginConfigured } from "./feishuAuth";
+import { isValidEmailAddress } from "@botiverse/raft-shared";
+import { exchangeFeishuCode, feishuAuthorizationUrl, fetchFeishuProfile, isFeishuLoginConfigured, passwordSignInOffered } from "./feishuAuth";
 import { getSocialAuthProvider, isSocialAuthProviderConfigured, socialSignInAvailable } from "./socialAuthService";
 
-const ENV_KEYS = ["FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_TENANT_KEY", "FEISHU_OAUTH_SCOPE"] as const;
+const ENV_KEYS = ["FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_TENANT_KEY", "FEISHU_OAUTH_SCOPE", "PASSWORD_LOGIN"] as const;
 const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 const REDIRECT = "https://raft.example.test/api/auth/feishu/callback";
 
@@ -102,11 +103,32 @@ describe("Feishu sign-in", () => {
     assert.equal((await fetchFeishuProfile("u-token")).email, "lisi@example.com");
   });
 
-  it("refuses a profile without an email, or without union_id", async () => {
-    stubFetch(jsonResponse({ code: 0, data: { name: "王五", union_id: "on_3" } }));
-    await assert.rejects(fetchFeishuProfile("u-token"), /没有邮箱/);
+  it("gives a profile without an email a placeholder address from the union_id", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubFetch(jsonResponse({ code: 0, data: { name: "王五", union_id: "on_3", open_id: "ou_3" } }));
+    const profile = await fetchFeishuProfile("u-token");
+    assert.equal(profile.email, "on_3@feishu.invalid");
+    assert.equal(profile.emailVerified, true);
+    assert.equal(isValidEmailAddress(profile.email!), true);
+    // Says which fields came back, not their values.
+    assert.match(String(warn.mock.calls[0]?.[0]), /fields: name,open_id,union_id/);
+    assert.doesNotMatch(String(warn.mock.calls[0]?.[0]), /王五/);
+  });
+
+  it("refuses a profile without union_id", async () => {
     stubFetch(jsonResponse({ code: 0, data: { name: "王五", open_id: "ou_3", email: "w@example.com" } }));
     await assert.rejects(fetchFeishuProfile("u-token"), /union_id/);
+  });
+
+  it("turns password and passkey sign-in off where Feishu is configured, unless PASSWORD_LOGIN=on", () => {
+    assert.equal(passwordSignInOffered(), false);
+    process.env.PASSWORD_LOGIN = "on";
+    assert.equal(passwordSignInOffered(), true);
+    process.env.PASSWORD_LOGIN = "off";
+    assert.equal(passwordSignInOffered(), false);
+    delete process.env.PASSWORD_LOGIN;
+    delete process.env.FEISHU_APP_ID;
+    assert.equal(passwordSignInOffered(), true);
   });
 
   it("refuses another tenant when FEISHU_TENANT_KEY is set", async () => {

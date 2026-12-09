@@ -70,7 +70,10 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
   const { formatMessage } = useIntl();
   const login = useAuthStore((s) => s.login);
   const loading = useAuthStore((s) => s.loading);
-  const { enabledProviders, loading: providersLoading, expectedCount: expectedProviderCount, ssoOffered } = useAuthProviders();
+  const { enabledProviders, loading: providersLoading, expectedCount: expectedProviderCount, ssoOffered, passwordSignIn } = useAuthProviders();
+  // Where Feishu is the deployment's only way in (selfhost/README.md), the page is its button alone: no email form,
+  // reset, sign-up or passkey. An account-link sign-in keeps its own form.
+  const passwordShown = !!accountLink || passwordSignIn;
   const [email, setEmail] = useState(accountLink?.email ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -81,11 +84,11 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
   // for every browser that can use them; the link's prompt also reaches a
   // passkey on a phone. Not for an account-link sign-in: a passkey sign-in
   // can't complete the pending link.
-  const passkey = usePasskeySignIn(!accountLink);
+  const passkey = usePasskeySignIn(!accountLink && passwordSignIn);
   // Raft Desktop can't use a passkey itself: the link hands it to the browser
   // (design desk-login-waiting), only once this Desktop knows an account with
   // one (D8). No autofill there.
-  const desktopPasskeyShown = useMemo(() => !accountLink && desktopPasskeySignInShown(), [accountLink]);
+  const desktopPasskeyShown = useMemo(() => !accountLink && passwordSignIn && desktopPasskeySignInShown(), [accountLink, passwordSignIn]);
   const handleDesktopPasskey = useCallback(() => {
     void runDesktopPasskeySignIn(formatMessage);
   }, [formatMessage]);
@@ -94,8 +97,8 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
     () => (accountLink ? enabledProviders.filter((provider) => accountLink.signInMethods.providers.includes(provider.id)) : enabledProviders),
     [accountLink, enabledProviders],
   );
-  // This fork signs people in with Feishu (selfhost/README.md): where it is on, its button leads
-  // the page and the email form follows under "or", for an account that has a password.
+  // This fork signs people in with Feishu (selfhost/README.md): where it is on, its button leads the page, and
+  // alone unless the deployment keeps password sign-in (PASSWORD_LOGIN=on), whose form then follows under "or".
   const feishuProvider = accountLink ? undefined : signInProviders.find((provider) => provider.id === "feishu");
   const otherProviders = feishuProvider ? signInProviders.filter((provider) => provider !== feishuProvider) : signInProviders;
 
@@ -192,11 +195,11 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
         {feishuProvider && (
           <>
             <SocialProviderButton providerId={feishuProvider.id} label={feishuProvider.label} onClick={handleSocialLogin} />
-            <Separator className="my-4">{formatMessage({ id: "pages.login.or" })}</Separator>
+            {passwordShown && <Separator className="my-4">{formatMessage({ id: "pages.login.or" })}</Separator>}
           </>
         )}
 
-        {(!accountLink || (!accountLink.terminal && accountLink.signInMethods.password)) && <form onSubmit={handleSubmit} className="stack-y-4 md:pointer-fine:stack-y-3" autoComplete="on" noValidate>
+        {passwordShown && (!accountLink || (!accountLink.terminal && accountLink.signInMethods.password)) && <form onSubmit={handleSubmit} className="stack-y-4 md:pointer-fine:stack-y-3" autoComplete="on" noValidate>
           <FormField label={formatMessage({ id: "pages.login.emailLabel" })} error={fieldErrors.email} htmlFor="login-email">
             <Input
               id="login-email"
@@ -303,7 +306,7 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
           </Button>
         )}
 
-        {!accountLink && onSwitchToRegister && (
+        {!accountLink && passwordShown && onSwitchToRegister && (
           <TextSans size="small" className="mt-4 text-center">
             {formatMessage(
               { id: "pages.login.noAccountPrompt" },

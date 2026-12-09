@@ -14,6 +14,17 @@
 // that the account's own password has to settle before the two are linked.
 // FEISHU_TENANT_KEY, when set, also refuses anyone from another tenant.
 //
+// A person with no email in Feishu (many tenants sign people up by phone
+// number), or an app whose email permission is only on for the app identity,
+// still gets in: their account's address is a placeholder made from the
+// union_id at FEISHU_PLACEHOLDER_EMAIL_DOMAIN, a reserved domain no mail
+// reaches (RFC 2606). It never clashes with another account, and an email
+// invite can't be accepted with it: invite such a person by a join link.
+//
+// Where Feishu is configured, it is the only way in (passwordSignInOffered):
+// no password sign-in or sign-up, no reset, no passkey, unless the operator
+// sets PASSWORD_LOGIN=on.
+//
 // Nothing here creates a Human User Account by itself: signing in makes an
 // account in no server, and a seat still takes an admin's invite, under the
 // Raft License's User Limit (services/deploymentUserLimit.ts).
@@ -49,8 +60,21 @@ interface FeishuUserInfoResponse {
   };
 }
 
+/** The address of an account whose Feishu profile has no email: `<union_id>@feishu.invalid`. */
+export const FEISHU_PLACEHOLDER_EMAIL_DOMAIN = "feishu.invalid";
+
 export function isFeishuLoginConfigured(): boolean {
   return !!process.env.FEISHU_APP_ID && !!process.env.FEISHU_APP_SECRET;
+}
+
+/**
+ * Whether email-and-password sign-in, sign-up, password reset and passkey
+ * sign-in are offered: not where Feishu is configured (Feishu is then the only
+ * way in), unless PASSWORD_LOGIN=on. Without Feishu nothing changes.
+ */
+export function passwordSignInOffered(): boolean {
+  if (!isFeishuLoginConfigured()) return true;
+  return process.env.PASSWORD_LOGIN?.trim().toLowerCase() === "on";
 }
 
 export function feishuAuthorizationUrl(state: string, redirectUri: string): string {
@@ -111,9 +135,12 @@ export async function fetchFeishuProfile(accessToken: string): Promise<SocialAut
     console.warn(`[feishu] sign-in refused for tenant ${user.tenant_key ?? "(none)"}: not FEISHU_TENANT_KEY`);
     throw new Error("这个飞书账号不属于本公司，不能登录。");
   }
-  const email = (user.enterprise_email || user.email || "").trim();
+  let email = (user.enterprise_email || user.email || "").trim();
   if (!email) {
-    throw new Error("你的飞书账号没有邮箱。请让飞书管理员在通讯录里为你填写邮箱后再登录。");
+    // Which fields came back, never their values: says whether the user-identity
+    // email permission is missing or the person has no email in Feishu.
+    console.warn(`[feishu] user_info has no email (fields: ${Object.keys(user).sort().join(",")}); using a placeholder address`);
+    email = `${user.union_id}@${FEISHU_PLACEHOLDER_EMAIL_DOMAIN}`;
   }
   return {
     provider: "feishu",
