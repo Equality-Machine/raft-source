@@ -73,6 +73,6 @@ jobs:
         if: always()
         run: |
           docker compose -p raft ps -a || true
-          for s in server risingwave postgres traefik; do
+          for s in server risingwave postgres redis traefik; do
             echo "::group::$s"; docker logs --tail 150 "raft-$s-1" 2>&1 || true; echo "::endgroup::"
           done

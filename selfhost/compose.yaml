@@ -71,6 +71,22 @@ services:
       timeout: 5s
       retries: 60
 
+  # The server refuses Raft Computer connections without Redis: it records which server
+  # process owns each computer's WebSocket there (replicaRouter.ts), even with one process.
+  # Internal network only, no host port.
+  redis:
+    <<: [*restart, *logging]
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
   server:
     <<: [*restart, *logging]
     image: raft-selfhost/server:${RAFT_IMAGE_TAG:?RAFT_IMAGE_TAG is set by deploy.sh}
@@ -80,6 +96,7 @@ services:
       PORT: "3001"
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/slock
       RISINGWAVE_DATABASE_URL: postgresql://root@risingwave:4566/dev
+      REDIS_URL: redis://redis:6379
       APP_URL: https://${RAFT_HOST}
       SERVER_URL: https://${RAFT_HOST}
       CORS_ORIGIN: https://${RAFT_HOST}
@@ -89,6 +106,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       risingwave: { condition: service_healthy }
+      redis: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/livez').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
@@ -129,5 +147,6 @@ services:
 volumes:
   pgdata:
   rwdata:
+  redisdata:
   uploads:
   acme:
