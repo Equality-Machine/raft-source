@@ -111,6 +111,42 @@ prepend-rules:
 
 能登录的人由飞书应用的「可用范围」决定，所以自动加入的范围也是它。
 
+## 在 dell3 上跑 Agent
+
+efflora 工作区的 Agent 都跑在 dell3 上，dell3 就是这个工作区的「电脑」（Raft Computer）。成员不用连自己的电脑；想把自己的电脑也接进来，可以再接，需要管理员批准。
+
+Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-agent` 下，不用部署用的 `dell3` 用户（`dell3` 在 docker 组里，相当于 root）。具体限制：
+
+- `raft-agent` 没有 sudo，也不在 docker 组。
+- `/data/raft` 里的配置和数据库备份，`raft-agent` 读不到。
+- 防火墙只拦 `raft-agent` 自己发起的连接：
+  - 拦：容器和集群网段（10/8、172.16/12）；本机的 Postgres、RisingWave、containerd、Clash 等端口。
+  - 不拦：Raft 本身（127.0.0.1:443）和外网。
+- 它所有进程合计最多用 16G 内存、16 个核。
+
+这些都由 `selfhost/bin/setup-agent-host.sh` 设置。用 root 执行一次即可，重复执行也没问题。它还会在 `/etc/hosts` 里把 `raft.efflora-ai.com` 指向 127.0.0.1，因为 dell3 自己的 Clash 会把这个域名解析成一个连不上的假地址。
+
+装电脑（以 `raft-agent` 身份执行，只需一次）：
+
+1. 安装：`curl -fsSL https://cdn.raft.build/computer/install.sh | sh`。
+   - dell3 出境很慢，下载会超时。可以从 Mac 开一条反向隧道借用 Mac 的代理：`ssh -N -R 127.0.0.1:18897:127.0.0.1:7897 dell3@<dell3>`。
+   - 安装时给命令加上 `HTTPS_PROXY=http://127.0.0.1:18897 NO_PROXY=raft.efflora-ai.com,localhost,127.0.0.1`。
+2. 连接：`raft-computer setup /efflora --server-url https://raft.efflora-ai.com --device-code --no-start --yes`。
+   - 命令会打印一个验证码。
+   - 工作区所有者打开 `https://raft.efflora-ai.com/login/device`，输入验证码，选 /efflora 并批准。10 分钟内有效。
+3. 常驻：
+   1. 把 `selfhost/agent-host/raft-computer.service` 放到 `~raft-agent/.config/systemd/user/`。
+   2. 执行 `XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now raft-computer`。
+   - 用 `sudo -u raft-agent` 切过去时，要带上 `XDG_RUNTIME_DIR`。
+   - `setup-agent-host.sh` 已开启 linger，开机后不用登录也会启动。
+
+创建 Agent：
+
+- 只有所有者和管理员能创建 Agent。
+- 创建时选电脑 dell3。免费版不能把 Agent 换到别的电脑。
+- 最省事的运行方式是「Built-in」：选一个模型服务商，填它的 API Key。
+- 用 Claude Code、Codex 之类，要先在 dell3 上以 `raft-agent` 身份安装并登录。
+
 ## 已知限制
 
 - License 规定最多 5 个人类账号，不能开放自助注册。代码本身不拦注册，但第 6 个人加入任何工作区时会被代码拒绝。所以注册链接不要外传，账号由管理员邀请。

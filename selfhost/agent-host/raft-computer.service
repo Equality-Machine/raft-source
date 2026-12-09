@@ -1,0 +1,24 @@
+# The efflora Server's Computer on dell3, as raft-agent's systemd user unit
+# (selfhost/README.md「在 dell3 上跑 Agent」). Install as
+# ~raft-agent/.config/systemd/user/raft-computer.service.
+[Unit]
+Description=Raft Computer (agents of the efflora Server)
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=20
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=RAFT_PRIVACY_MODE=on
+Environment=SLOCK_DAEMON_TRACE_UPLOAD_DISABLED=1
+Environment=NO_PROXY=raft.efflora-ai.com,localhost,127.0.0.1
+ExecStart=%h/.local/bin/raft-computer start --foreground
+# 75: it asks to be restarted (an upgrade); 77/78: it stopped on purpose.
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=77 78
+KillMode=mixed
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target
