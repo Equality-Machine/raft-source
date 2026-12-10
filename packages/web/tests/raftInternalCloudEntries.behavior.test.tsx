@@ -16,6 +16,9 @@ import MobileDownloadChooserPage from "../src/pages/MobileDownloadChooserPage";
 import { resetDesktopPlatformsForTest } from "../src/components/settings/DesktopDownloadOptions";
 import { canOpenSettingsTab } from "../src/components/settings/settingsNavigation";
 import { setRaftInternalForTests } from "../src/store/raftInternal";
+import { HostedOnlyRoute } from "../src/components/layout/HostedOnlyRoute";
+import { DeploymentUserLimitText } from "../src/components/ui/DeploymentUserLimitText";
+import { screenshotWatermarkDomain } from "../src/utils/selectScreenshot";
 import { useServerStore } from "../src/store/serverStore";
 
 const SERVER = { id: "11111111-1111-4111-8111-111111111111", name: "efflora", slug: "efflora", avatarUrl: null, role: "owner" };
@@ -122,4 +125,61 @@ test("Settings › Feedback can't be opened in the internal Raft (a link to it o
   setRaftInternalForTests(true);
   expect(canOpenSettingsTab("feedback", capabilities)).toBe(false);
   expect(canOpenSettingsTab("about", capabilities)).toBe(true);
+});
+
+// ── PR-E: what PR-D left ──
+
+function hostedRoutes(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <TestIntlProvider>
+        <Routes>
+          <Route path="/s/:slug/raftbench" element={<HostedOnlyRoute><div data-testid="raftbench" /></HostedOnlyRoute>} />
+          <Route path="/s/:slug/release-notes" element={<HostedOnlyRoute><div data-testid="release-notes" /></HostedOnlyRoute>} />
+          <Route path="/s/:slug" element={<div data-testid="server-home" />} />
+        </Routes>
+      </TestIntlProvider>
+    </MemoryRouter>,
+  );
+}
+
+test("RaftBench and release notes go to the Server's home in the internal Raft, as soon as the switch is known", () => {
+  hostedRoutes("/s/efflora/raftbench");
+  expect(screen.getByTestId("raftbench")).toBeTruthy();
+  act(() => setRaftInternalForTests(true));
+  expect(screen.getByTestId("server-home")).toBeTruthy();
+  cleanup();
+  hostedRoutes("/s/efflora/release-notes");
+  expect(screen.getByTestId("server-home")).toBeTruthy();
+  expect(screen.queryByTestId("release-notes")).toBeNull();
+});
+
+test("with the switch off RaftBench and release notes render", () => {
+  hostedRoutes("/s/efflora/release-notes");
+  expect(screen.getByTestId("release-notes")).toBeTruthy();
+});
+
+test("Settings › Feedback follows the switch the Settings panel reads (useRaftInternal), not only the module's value", () => {
+  const capabilities = {} as ServerCapabilities;
+  expect(canOpenSettingsTab("feedback", capabilities, true)).toBe(false);
+  expect(canOpenSettingsTab("feedback", capabilities, false)).toBe(true);
+  setRaftInternalForTests(true);
+  expect(canOpenSettingsTab("feedback", capabilities, false)).toBe(true);
+});
+
+test("a screenshot's watermark names this deployment's address in the internal Raft, raft.build otherwise", () => {
+  expect(screenshotWatermarkDomain()).toBe("raft.build");
+  setRaftInternalForTests(true);
+  expect(screenshotWatermarkDomain()).toBe(window.location.host || "Raft");
+  expect(screenshotWatermarkDomain()).not.toBe("raft.build");
+});
+
+test("the user limit's sentence names no license and no address in the internal Raft", () => {
+  render(<TestIntlProvider><DeploymentUserLimitText /></TestIntlProvider>);
+  expect(screen.getByRole("link").getAttribute("href")).toMatch(/^mailto:/);
+  cleanup();
+  setRaftInternalForTests(true);
+  render(<TestIntlProvider><div data-testid="limit"><DeploymentUserLimitText id="deploymentUserLimit.registerNotice" /></div></TestIntlProvider>);
+  expect(screen.getByTestId("limit").textContent).toBe("This deployment has reached its member limit. Contact an administrator.");
+  expect(screen.queryByRole("link")).toBeNull();
 });

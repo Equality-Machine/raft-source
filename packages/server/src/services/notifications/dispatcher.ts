@@ -86,6 +86,8 @@ import { pushDeliverySampleTargetKey, resolvePushDeliverySampleRates } from "./p
 import { apnsAlertRequest, apnsBackgroundRequest, apnsTransport } from "./transports/apns";
 import { emitDesktopNotification, emitDesktopNotificationWithAck } from "./transports/desktopSocket";
 import { fcmAlertMessage, fcmBackgroundMessage, fcmTransport } from "./transports/fcm";
+// This fork: the internal Raft's Feishu bot cards (transports/feishuBot.ts); off everywhere else.
+import { feishuBotSkippedForPresence, feishuBotTransport, isFeishuBotNotificationsEnabled, loadFeishuUnionIds } from "./transports/feishuBot";
 import { emitMobileNotification, mobileSocketPayload } from "./transports/mobileSocket";
 import { pushEndpointHash, webPushEndpointHostname, webPushPayload, webPushTransport } from "./transports/webPush";
 import {
@@ -373,7 +375,8 @@ async function runBounded(work: ReadonlyArray<() => Promise<void>>, limit: numbe
 }
 
 /** A send lane: sockets, or one push provider. */
-type DeliveryLane = "socket" | ExternalTransportName;
+// This fork: and the internal Raft's Feishu bot (transports/feishuBot.ts), in a lane of its own.
+type DeliveryLane = "socket" | ExternalTransportName | "feishuBot";
 
 /**
  * Runs each lane under its own bound, all lanes at once: a provider that
@@ -1036,10 +1039,17 @@ async function dispatchLeasedGroup(rows: NotificationOutboxRow[], phases: Dispat
     .filter((entry) => entry.decision.kind === "quiet" || (entry.decision.kind === "suppressed" && entry.decision.reason === "stale"))
     .map((entry) => entry.row.receiverId);
   const mobileUserIds = [...new Set([...notifyUserIds, ...syncUserIds])];
-  const [presence, registrations, subscriptions] = await Promise.all([
+  const [presence, registrations, subscriptions, feishuUnionIds] = await Promise.all([
     loadNotificationPresence(notifyUserIds, now),
     loadMobileRegistrations(mobileUserIds, db),
     loadWebSubscriptions(notifyUserIds, db),
+    // This fork: who of them signed in with Feishu, when the internal Raft's bot is on.
+    isFeishuBotNotificationsEnabled() && notifyUserIds.length > 0
+      ? loadFeishuUnionIds(notifyUserIds, db).catch((err) => {
+        console.warn("[Notifications] Feishu identities failed to load; no Feishu cards this time:", err instanceof Error ? err.message : String(err));
+        return new Map<string, string>();
+      })
+      : new Map<string, string>(),
   ]);
   phases.mark("devices");
   const badgeUsers = mobileUserIds.filter((userId) => (registrations.get(userId)?.length ?? 0) > 0);
@@ -1094,6 +1104,7 @@ async function dispatchLeasedGroup(rows: NotificationOutboxRow[], phases: Dispat
     presence,
     registrations,
     subscriptions,
+    feishuUnionIds,
     badgeUsers,
     lastBadges,
     now,
@@ -1106,6 +1117,8 @@ interface DeliveryInputs {
   presence: Awaited<ReturnType<typeof loadNotificationPresence>>;
   registrations: Map<string, MobileRegistrationTarget[]>;
   subscriptions: Map<string, WebPushSubscriptionTarget[]>;
+  /** This fork: receivers' Feishu union_ids (empty unless the internal Raft's Feishu bot is on). */
+  feishuUnionIds?: Map<string, string>;
   /** Receivers with a phone: their badges load while the sends go out. */
   badgeUsers: string[];
   lastBadges: Map<string, number>;
@@ -1341,6 +1354,31 @@ async function deliverPrepared(
       }
     }
 
+    // This fork: a Feishu card for a person not using Raft right now (transports/feishuBot.ts).
+    // Its own lane, and it never throws: whatever Feishu answers, the other sends go on as before.
+    const feishuUnionId = inputs.feishuUnionIds?.get(userId);
+    if (feishuUnionId && appUrl) {
+      if (feishuBotSkippedForPresence(presence, inputs.now)) {
+        result.counts.feishuBotSkippedByPresence = (result.counts.feishuBotSkippedByPresence ?? 0) + 1;
+      } else {
+        external.push({ lane: "feishuBot", task: async () => {
+          try {
+            if (!(await claimNotificationSend(row.id, "feishuBot", feishuUnionId))) return;
+            const sent = await feishuBotTransport.send(feishuUnionId, built, appUrl, row.id)
+              .catch(async (error: unknown) => {
+                await releaseNotificationSend(row.id, "feishuBot", feishuUnionId);
+                throw error;
+              });
+            if (sent.status === "sent") result.counts.feishuBot = (result.counts.feishuBot ?? 0) + 1;
+            else await releaseNotificationSend(row.id, "feishuBot", feishuUnionId);
+          } catch (error) {
+            result.counts.feishuBotFailed = (result.counts.feishuBotFailed ?? 0) + 1;
+            console.warn("[Notifications] Feishu card not sent:", error instanceof Error ? error.message : String(error));
+          }
+        } });
+      }
+    }
+
     const delayMs = notificationMobileDelayMs(entry.account.mobileDelay);
     if (plan.mobileDeferUntil !== null && delayMs !== null && mobile.some(mobileDeviceAlertsAllowed)) {
       deferrals.push({ row, deferUntil: plan.mobileDeferUntil, delayMs });
@@ -1487,7 +1525,8 @@ async function deliverPrepared(
   for (const { result } of output) {
     if (result.status !== "delivered") continue;
     const { counts } = result;
-    const sent = counts.desktop + counts.web + counts.mobileSocket + counts.apns + counts.fcm;
+    // This fork: a Feishu card is a delivery too (absent, 0, off the internal Raft).
+    const sent = counts.desktop + counts.web + counts.mobileSocket + counts.apns + counts.fcm + (counts.feishuBot ?? 0);
     if (sent === 0 && counts.failed > 0) result.status = "failed";
     else if (sent === 0 && counts.revoked > 0) result.status = "revoked";
   }

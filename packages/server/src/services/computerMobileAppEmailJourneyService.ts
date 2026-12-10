@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { currentDate } from "@botiverse/raft-shared";
+import { isRaftInternal } from "../config/raftInternal";
 import { getDb } from "../db/index";
 import {
   computers,
@@ -59,7 +60,8 @@ function getConfig() {
     mode:
       testConfig?.mode
       ?? parseReleaseMode(process.env.MOBILE_APP_EMAIL_JOURNEY_MODE)
-      ?? "all",
+      // This fork: the internal Raft has no mobile app to mail about unless its env says so.
+      ?? (isRaftInternal() ? "disabled" : "all"),
     allowlist: parseAllowlist(testConfig?.allowlist ?? process.env.MOBILE_APP_EMAIL_ALLOWLIST),
     // Product contract: first successful Computer connection + exactly 48h.
     // Test-only override keeps boundary tests deterministic without creating a

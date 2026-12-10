@@ -12,6 +12,7 @@ import { ServerSsoSection } from "../sso/ServerSsoSection";
 import { WorkspaceProductAnalyticsSection } from "../../../components/settings/UsageDataSettings";
 import { ServerDataPrivacySection } from "./ServerDataPrivacySection";
 import { FeishuAdmissionsSection } from "./FeishuAdmissionsSection";
+import { AuditLogSection } from "./AuditLogSection";
 import { useRaftInternal } from "../../../store/raftInternal";
 
 export function AdministrationTabContent() {
@@ -38,6 +39,8 @@ export function AdministrationTabContent() {
         : capabilities.editServerSettings && <WorkspaceProductAnalyticsSection />}
       <MemberPermissionsSection />
       <ContextViewGrantsSection />
+      {/* This fork: the internal Raft's read-only audit log, for owners and admins (AuditLogSection.tsx). */}
+      {raftInternal && <AuditLogSection />}
     </>
   );
 }

@@ -111,3 +111,44 @@ test("Settings → About carries the Raft Community Edition notice on the intern
   render(<TestIntlProvider><AboutSection appVersion="1.2.3" showWorkspace={false} /></TestIntlProvider>);
   assert.equal(screen.getByTestId("raft-community-edition-notice").textContent, "Powered by Raft Community Edition");
 });
+
+// ── PR-E: Re-add, and the internal Raft's own words at the user limit ──
+
+test("someone removed from the Server is marked so and added back with Re-add; an older Feishu account is listed too", async () => {
+  setRaftInternalForTests(true);
+  const removed: Request & { inServer: boolean; removedFromServer: boolean } = { ...ALICE, status: "approved", accountUserId: "u-alice", inServer: false, removedFromServer: true };
+  const state: { requests: Request[]; preallowed: never[]; removedMembers: unknown[] } = {
+    requests: [removed, { ...ALICE, unionId: "on_bob", name: "Bob", status: "approved", accountUserId: "u-bob", inServer: true, removedFromServer: false } as Request],
+    preallowed: [],
+    removedMembers: [{ unionId: "on_erin", userId: "u-erin", name: "Erin", email: "erin@corp.test", avatarUrl: null, removedAt: "2026-12-09T09:00:00.000Z" }],
+  };
+  const calls = stubAdmissions(state as never, (url) => {
+    if (url.endsWith("/on_alice/rejoin")) state.requests = [{ ...removed, inServer: true, removedFromServer: false } as Request, state.requests[1]!];
+    return { ok: true, userId: "u-alice", alreadyMember: false };
+  });
+  render(<TestIntlProvider><FeishuAdmissionsPanel serverId="server-1" /></TestIntlProvider>);
+  const [alice, bob] = await screen.findAllByTestId("feishu-admission-request");
+  assert.ok(within(alice!).getByText("Removed"));
+  assert.ok(within(bob!).queryByRole("button", { name: "Re-add" }) === null, "Bob is a member: nothing to add back");
+  const erin = screen.getByTestId("feishu-admission-removed-member");
+  assert.ok(within(erin).getByText("Erin"));
+  assert.ok(within(erin).getByRole("button", { name: "Re-add" }));
+
+  fireEvent.click(within(alice!).getByRole("button", { name: "Re-add" }));
+  await waitFor(() => assert.ok(within(screen.getAllByTestId("feishu-admission-request")[0]!).queryByText("Removed") === null));
+  assert.deepEqual(calls, [`GET ${BASE}`, `POST ${BASE}/on_alice/rejoin`, `GET ${BASE}`]);
+});
+
+test("on the internal Raft a full deployment says so without the Raft License or its address", async () => {
+  setRaftInternalForTests(true);
+  const state = { requests: [{ ...ALICE, status: "approved", accountUserId: "u-alice", inServer: false, removedFromServer: true } as Request], preallowed: [] };
+  stubAdmissions(state, () => {
+    throw httpError(403, { code: "deployment_user_limit_reached", error: "This deployment is at its user limit." });
+  });
+  render(<TestIntlProvider locale="zh-cn"><FeishuAdmissionsPanel serverId="server-1" /></TestIntlProvider>);
+  const row = await screen.findByTestId("feishu-admission-request");
+  fireEvent.click(within(row).getByRole("button", { name: "重新加入" }));
+  await screen.findByText("已达到本部署的人数上限，请联系管理员。");
+  assert.ok(screen.queryByRole("link", { name: /@/ }) === null, "no mail link");
+  assert.ok(!document.body.textContent?.includes("Raft License"));
+});

@@ -19,6 +19,7 @@ import {
   SelectScreenshotTransientContentError,
 } from "./selectScreenshotShared";
 import { inlineImagesForScreenshot } from "./selectScreenshotImages";
+import { isRaftInternal } from "../store/raftInternal";
 import type { ScreenshotImageReads } from "./selectScreenshotImages";
 import { getScreenshotFontEmbedCss } from "./selectScreenshotFonts";
 
@@ -779,9 +780,10 @@ async function captureSelectedMessagesUnsafe(
   lockup.appendChild(lockupIcon);
 
   const domain = document.createElement("span");
+  const domainLabel = screenshotWatermarkDomain();
   domain.textContent = options.pageCount && options.pageCount > 1
-    ? `raft.build · ${options.pageNumber ?? 1}/${options.pageCount}`
-    : "raft.build";
+    ? `${domainLabel} · ${options.pageNumber ?? 1}/${options.pageCount}`
+    : domainLabel;
   domain.style.fontFamily =
     "'Space Mono', ui-monospace, monospace";
   domain.style.fontSize = "12px";
@@ -915,4 +917,17 @@ async function captureSelectedMessagesUnsafe(
     container.remove();
     for (const dispose of disposeSnapshots.reverse()) dispose();
   }
+}
+
+/** This fork: the internal Raft's watermark when the page has no host to name (the product's name). */
+const INTERNAL_WATERMARK_FALLBACK = "Raft";
+
+/**
+ * The site named in an exported screenshot's header. This fork: the internal Raft is not
+ * raft.build, so it names the site it runs on (store/raftInternal.ts).
+ */
+export function screenshotWatermarkDomain(): string {
+  if (!isRaftInternal()) return "raft.build";
+  const host = typeof window !== "undefined" ? window.location.host : "";
+  return host || INTERNAL_WATERMARK_FALLBACK;
 }

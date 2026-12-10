@@ -181,6 +181,14 @@ export const INTEGRATION_AUDIT_EVENT_TYPES = [
   "membership.role_changed",
   "membership.agent_role_changed",
   "membership.removed",
+  // This fork: an owner or admin of the internal Raft answered a Feishu sign-in request, let an
+  // email in ahead of time (or took it back), or added a removed Feishu person back
+  // (routes/feishuAdmissions.ts). Membership events, so the Server's audit log shows them.
+  "feishu_admission.approved",
+  "feishu_admission.rejected",
+  "feishu_admission.rejoined",
+  "feishu_admission.preallowed_added",
+  "feishu_admission.preallowed_removed",
   // A person's channel membership ended (services/channelMembershipAudit.ts):
   // `member_left` when they ended it themselves, `member_removed` when someone
   // else (a person, an agent) or the system did. Ids and an enum reason only.
@@ -538,6 +546,12 @@ const EVENT_METADATA_ALLOWLIST: Record<IntegrationAuditEventType, readonly strin
   "membership.role_changed": ["previousRole", "nextRole", ...SERVER_AUDIT_CONTEXT_KEYS],
   "membership.agent_role_changed": ["agentId", "previousRole", "nextRole", "grantedBy", ...SERVER_AUDIT_CONTEXT_KEYS],
   "membership.removed": ["reason", "removedRole", "revokedAgentCredentialCount", ...SERVER_AUDIT_CONTEXT_KEYS],
+  // This fork: the Feishu person (union_id, name) or the email let in ahead of time.
+  "feishu_admission.approved": ["unionId", "name", "email"],
+  "feishu_admission.rejected": ["unionId", "name", "email"],
+  "feishu_admission.rejoined": ["unionId", "name"],
+  "feishu_admission.preallowed_added": ["email"],
+  "feishu_admission.preallowed_removed": ["email"],
   // reason: CHANNEL_MEMBERSHIP_END_REASONS; a joint channel adds the joint, the server the removal came through and the joint's host.
   "channel.member_left": ["reason", "channelId", "channelType", "jointChannelId", "initiatingServerId", "hostServerId", ...SERVER_AUDIT_CONTEXT_KEYS],
   // jointAuthority (#wg-rbac:#133): host_owner_admin | host_appointed | entry_owner_admin, from the copy initiatingServerId names.
@@ -772,6 +786,12 @@ const EVENT_CATEGORY: Record<IntegrationAuditEventType, IntegrationAuditEventCat
   "membership.role_changed": "membership",
   "membership.agent_role_changed": "membership",
   "membership.removed": "membership",
+  // This fork: routes/feishuAdmissions.ts.
+  "feishu_admission.approved": "membership",
+  "feishu_admission.rejected": "membership",
+  "feishu_admission.rejoined": "membership",
+  "feishu_admission.preallowed_added": "membership",
+  "feishu_admission.preallowed_removed": "membership",
   "channel.member_left": "membership",
   "channel.member_removed": "membership",
   "channel.server_disconnected": "membership",

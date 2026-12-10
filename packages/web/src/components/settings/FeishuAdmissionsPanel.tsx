@@ -1,6 +1,8 @@
 // This fork: the internal Raft's "Add members" (store/raftInternal.ts). New people sign in with
 // Feishu; their first sign-in sends a request, which an owner or admin approves or rejects here,
-// and an email can be let in ahead of time. The server: routes/feishuAdmissions.ts.
+// and an email can be let in ahead of time. Someone with an account who was removed from the
+// Server (a request's, or an older Feishu account's listed in `removedMembers`) is added back
+// with "Re-add". The server: routes/feishuAdmissions.ts.
 import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useIntl } from "react-intl";
@@ -23,6 +25,18 @@ export interface FeishuAdmissionRequest {
   lastRequestedAt: string;
   preallowedEmail: string | null;
   accountUserId: string | null;
+  /** Whether the person with this account is in the Server now (absent from older servers). */
+  inServer?: boolean;
+  removedFromServer?: boolean;
+}
+
+/** A Feishu person removed from the Server who has no request (an account from before requests). */
+export interface FeishuRemovedMember {
+  unionId: string;
+  userId: string;
+  name: string | null;
+  email: string | null;
+  removedAt: string;
 }
 
 export interface FeishuPreallowedEmail {
@@ -32,10 +46,17 @@ export interface FeishuPreallowedEmail {
 }
 
 type Failure = { kind: "message"; text: string } | { kind: "limit" } | null;
-type Decision = "approve" | "reject";
+type Decision = "approve" | "reject" | "rejoin";
+
+/** An account that is not in the Server now: "Re-add" brings it back. */
+function canRejoin(request: FeishuAdmissionRequest): boolean {
+  return !!request.accountUserId && request.inServer === false;
+}
 
 function AdmissionStatusBadge({ request }: { request: FeishuAdmissionRequest }) {
   const { formatMessage } = useIntl();
+  if (request.accountUserId && request.removedFromServer) return <Badge appearance="soft" variant="muted">{formatMessage({ id: "fork.admission.status.removed" })}</Badge>;
+  if (request.accountUserId && request.inServer === false) return <Badge appearance="soft" variant="muted">{formatMessage({ id: "fork.admission.status.notInServer" })}</Badge>;
   if (request.accountUserId) return <Badge appearance="soft" variant="success">{formatMessage({ id: "fork.admission.status.joined" })}</Badge>;
   if (request.status === "approved") return <Badge appearance="soft" variant="success">{formatMessage({ id: "fork.admission.status.approved" })}</Badge>;
   if (request.status === "rejected") return <Badge appearance="soft" variant="muted">{formatMessage({ id: "fork.admission.status.rejected" })}</Badge>;
@@ -47,6 +68,7 @@ function AdmissionRow({ request, busy, onDecide }: { request: FeishuAdmissionReq
   const { formatDate, formatMessage } = useIntl();
   const approve = useCallback(() => onDecide(request.unionId, "approve"), [onDecide, request.unionId]);
   const reject = useCallback(() => onDecide(request.unionId, "reject"), [onDecide, request.unionId]);
+  const rejoin = useCallback(() => onDecide(request.unionId, "rejoin"), [onDecide, request.unionId]);
   const detail = [
     request.email ?? formatMessage({ id: "fork.admission.noEmail" }),
     request.preallowedEmail
@@ -60,7 +82,11 @@ function AdmissionRow({ request, busy, onDecide }: { request: FeishuAdmissionReq
         <ListRowDescription wrap>{detail}</ListRowDescription>
       </ListRowBody>
       <ListRowMeta className="shrink-0"><AdmissionStatusBadge request={request} /></ListRowMeta>
-      {request.accountUserId ? null : (
+      {canRejoin(request) ? (
+        <Button variant="outline" size="sm" type="button" className="shrink-0" disabled={busy} onClick={rejoin}>
+          {formatMessage({ id: "fork.admission.rejoin" })}
+        </Button>
+      ) : request.accountUserId ? null : (
         <div className="flex shrink-0 gap-2">
           {request.status === "pending" ? (
             <Button variant="outline" size="sm" type="button" disabled={busy} onClick={reject}>
@@ -78,6 +104,30 @@ function AdmissionRow({ request, busy, onDecide }: { request: FeishuAdmissionReq
           )}
         </div>
       )}
+    </ListRow>
+  );
+}
+
+/** A Feishu person removed from the Server without a request row: who, when, and "Re-add". */
+function RemovedMemberRow({ member, busy, onDecide }: { member: FeishuRemovedMember; busy: boolean; onDecide: (unionId: string, decision: Decision) => void }) {
+  const { formatDate, formatMessage } = useIntl();
+  const rejoin = useCallback(() => onDecide(member.unionId, "rejoin"), [member.unionId, onDecide]);
+  const detail = [
+    member.email ?? formatMessage({ id: "fork.admission.noEmail" }),
+    formatMessage({ id: "fork.admission.removedAt" }, { time: formatDate(member.removedAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) }),
+  ].join(" · ");
+  return (
+    <ListRow variant="plain" interactive={false} data-testid="feishu-admission-removed-member">
+      <ListRowBody>
+        <ListRowTitle>{member.name || member.email || member.unionId}</ListRowTitle>
+        <ListRowDescription wrap>{detail}</ListRowDescription>
+      </ListRowBody>
+      <ListRowMeta className="shrink-0">
+        <Badge appearance="soft" variant="muted">{formatMessage({ id: "fork.admission.status.removed" })}</Badge>
+      </ListRowMeta>
+      <Button variant="outline" size="sm" type="button" className="shrink-0" disabled={busy} onClick={rejoin}>
+        {formatMessage({ id: "fork.admission.rejoin" })}
+      </Button>
     </ListRow>
   );
 }
@@ -110,6 +160,7 @@ export function FeishuAdmissionsPanel({ serverId }: { serverId: string }) {
   const { formatMessage } = useIntl();
   const [requests, setRequests] = useState<FeishuAdmissionRequest[] | null>(null);
   const [preallowed, setPreallowed] = useState<FeishuPreallowedEmail[]>([]);
+  const [removedMembers, setRemovedMembers] = useState<FeishuRemovedMember[]>([]);
   const [failure, setFailure] = useState<Failure>(null);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -117,9 +168,10 @@ export function FeishuAdmissionsPanel({ serverId }: { serverId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const { data } = await api.get<{ requests: FeishuAdmissionRequest[]; preallowed: FeishuPreallowedEmail[] }>(base);
+      const { data } = await api.get<{ requests: FeishuAdmissionRequest[]; preallowed: FeishuPreallowedEmail[]; removedMembers?: FeishuRemovedMember[] }>(base);
       setRequests(data.requests);
       setPreallowed(data.preallowed);
+      setRemovedMembers(data.removedMembers ?? []);
     } catch {
       setFailure({ kind: "message", text: formatMessage({ id: "fork.admission.loadFailed" }) });
     }
@@ -178,15 +230,22 @@ export function FeishuAdmissionsPanel({ serverId }: { serverId: string }) {
             <ListRowDescription wrap>{formatMessage({ id: "fork.admission.description" })}</ListRowDescription>
           </ListRowBody>
         </ListRow>
-        {requests === null ? null : requests.length === 0 ? (
+        {requests === null ? null : requests.length === 0 && removedMembers.length === 0 ? (
           <ListRow variant="plain" interactive={false}>
             <ListRowBody>
               <ListRowDescription wrap>{formatMessage({ id: "fork.admission.empty" })}</ListRowDescription>
             </ListRowBody>
           </ListRow>
-        ) : requests.map((request) => (
-          <AdmissionRow key={request.unionId} request={request} busy={busy} onDecide={decide} />
-        ))}
+        ) : (
+          <>
+            {requests.map((request) => (
+              <AdmissionRow key={request.unionId} request={request} busy={busy} onDecide={decide} />
+            ))}
+            {removedMembers.map((member) => (
+              <RemovedMemberRow key={member.unionId} member={member} busy={busy} onDecide={decide} />
+            ))}
+          </>
+        )}
       </ListRowGroup>
 
       <ListRowGroup data-testid="feishu-admission-preallow">

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { isValidEmailAddress } from "@botiverse/raft-shared";
-import { exchangeFeishuCode, feishuAuthorizationUrl, fetchFeishuProfile, isFeishuLoginConfigured, passwordSignInOffered } from "./feishuAuth";
+import {
+  exchangeFeishuCode,
+  feishuAuthorizationUrl,
+  feishuSignInRefusedForMissingTenantKey,
+  feishuTenantKeyStartupWarning,
+  fetchFeishuProfile,
+  isFeishuLoginConfigured,
+  passwordSignInOffered,
+} from "./feishuAuth";
 import { getSocialAuthProvider, isSocialAuthProviderConfigured, socialSignInAvailable } from "./socialAuthService";
 
 const ENV_KEYS = ["FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_TENANT_KEY", "FEISHU_OAUTH_SCOPE", "PASSWORD_LOGIN"] as const;
@@ -140,6 +148,36 @@ describe("Feishu sign-in", () => {
     await assert.rejects(fetchFeishuProfile("u-token"), /不属于本公司/);
     stubFetch(jsonResponse({ code: 0, data: { union_id: "on_4", email: "x@corp.example", tenant_key: "tenant-a" } }));
     assert.equal((await fetchFeishuProfile("u-token")).providerUserId, "on_4");
+  });
+
+  // This fork (PR-E): the internal Raft says loudly when FEISHU_TENANT_KEY is missing, and can refuse.
+  it("on the internal Raft, warns at start without FEISHU_TENANT_KEY, and refuses sign-in when FEISHU_REQUIRE_TENANT_KEY is on", async () => {
+    const base = { FEISHU_APP_ID: "cli_test", FEISHU_APP_SECRET: "secret_test" };
+    assert.equal(feishuTenantKeyStartupWarning({ ...base }), null, "upstream mode says nothing");
+    assert.match(feishuTenantKeyStartupWarning({ ...base, RAFT_INTERNAL: "on" }) ?? "", /FEISHU_TENANT_KEY is not set: people of any Feishu tenant/);
+    assert.match(feishuTenantKeyStartupWarning({ ...base, RAFT_INTERNAL: "on", FEISHU_REQUIRE_TENANT_KEY: "on" }) ?? "", /every Feishu sign-in is refused/);
+    assert.equal(feishuTenantKeyStartupWarning({ ...base, RAFT_INTERNAL: "on", FEISHU_TENANT_KEY: "tenant-a" }), null);
+    assert.equal(feishuTenantKeyStartupWarning({ RAFT_INTERNAL: "on" }), null, "no Feishu app, nothing to say");
+    assert.equal(feishuSignInRefusedForMissingTenantKey({ RAFT_INTERNAL: "on", FEISHU_REQUIRE_TENANT_KEY: "on", FEISHU_TENANT_KEY: "tenant-a" }), false);
+    assert.equal(feishuSignInRefusedForMissingTenantKey({ FEISHU_REQUIRE_TENANT_KEY: "on" }), false, "upstream mode never refuses");
+
+    const savedInternal = process.env.RAFT_INTERNAL;
+    const savedRequire = process.env.FEISHU_REQUIRE_TENANT_KEY;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      process.env.RAFT_INTERNAL = "on";
+      process.env.FEISHU_REQUIRE_TENANT_KEY = "on";
+      stubFetch(jsonResponse({ code: 0, data: { union_id: "on_5", email: "x@corp.example", tenant_key: "tenant-a" } }));
+      await assert.rejects(fetchFeishuProfile("u-token"), /FEISHU_TENANT_KEY/);
+      delete process.env.FEISHU_REQUIRE_TENANT_KEY;
+      stubFetch(jsonResponse({ code: 0, data: { union_id: "on_5", email: "x@corp.example", tenant_key: "tenant-a" } }));
+      assert.equal((await fetchFeishuProfile("u-token")).providerUserId, "on_5", "a warning only, without the require switch");
+    } finally {
+      if (savedInternal === undefined) delete process.env.RAFT_INTERNAL;
+      else process.env.RAFT_INTERNAL = savedInternal;
+      if (savedRequire === undefined) delete process.env.FEISHU_REQUIRE_TENANT_KEY;
+      else process.env.FEISHU_REQUIRE_TENANT_KEY = savedRequire;
+    }
   });
 
   it("fails on a non-zero user_info code", async () => {

@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 import { RAFT_LICENSE_CONTACT_EMAIL } from "@botiverse/raft-shared";
 import { TextLink } from "@botiverse/raft-ui";
 import { RAFT_LICENSE_CONTACT_MAILTO } from "../../utils/deploymentUserLimit";
+import { useRaftInternal } from "../../store/raftInternal";
 
 export type DeploymentUserLimitMessageId =
   | "deploymentUserLimit.refused"
@@ -16,6 +17,10 @@ export type DeploymentUserLimitMessageId =
  */
 export function DeploymentUserLimitText({ id = "deploymentUserLimit.refused" }: { id?: DeploymentUserLimitMessageId }) {
   const { formatMessage } = useIntl();
+  // This fork: the internal Raft's limit is its own, so its sentence names no license and no
+  // vendor address, wherever it applies (store/raftInternal.ts).
+  const raftInternal = useRaftInternal();
+  if (raftInternal) return <>{formatMessage({ id: "fork.deploymentUserLimit.internal" })}</>;
   return (
     <>
       {formatMessage({ id }, {

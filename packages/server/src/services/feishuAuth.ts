@@ -33,6 +33,12 @@
 // account in no server. A seat takes an admin's invite, or the operator's
 // AUTO_JOIN_SERVER_SLUG (services/autoJoinServer.ts), always under the Raft
 // License's User Limit (services/deploymentUserLimit.ts).
+//
+// This fork's internal Raft also checks FEISHU_TENANT_KEY is there: without it a person of any
+// Feishu tenant the app is available to can sign in (and ask to join). The server warns at
+// start (feishuTenantKeyStartupWarning), and FEISHU_REQUIRE_TENANT_KEY=on refuses every Feishu
+// sign-in until FEISHU_TENANT_KEY is set.
+import { isRaftInternal } from "../config/raftInternal";
 import type { SocialAuthProfile } from "./socialAuthService";
 
 const AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";
@@ -70,6 +76,24 @@ export const FEISHU_PLACEHOLDER_EMAIL_DOMAIN = "feishu.invalid";
 
 export function isFeishuLoginConfigured(): boolean {
   return !!process.env.FEISHU_APP_ID && !!process.env.FEISHU_APP_SECRET;
+}
+
+const ON = /^(?:on|1|true|yes)$/iu;
+
+/** This fork: on the internal Raft, FEISHU_REQUIRE_TENANT_KEY=on refuses Feishu sign-in while FEISHU_TENANT_KEY is unset. */
+export function feishuSignInRefusedForMissingTenantKey(env: NodeJS.ProcessEnv = process.env): boolean {
+  return isRaftInternal(env) && !env.FEISHU_TENANT_KEY?.trim() && ON.test(env.FEISHU_REQUIRE_TENANT_KEY?.trim() ?? "");
+}
+
+/**
+ * This fork: what the server logs at start when the internal Raft signs people in with Feishu
+ * but FEISHU_TENANT_KEY is unset; null when there is nothing to say.
+ */
+export function feishuTenantKeyStartupWarning(env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!isRaftInternal(env) || !env.FEISHU_APP_ID || !env.FEISHU_APP_SECRET || env.FEISHU_TENANT_KEY?.trim()) return null;
+  return feishuSignInRefusedForMissingTenantKey(env)
+    ? "[feishu] FEISHU_TENANT_KEY is not set and FEISHU_REQUIRE_TENANT_KEY is on: every Feishu sign-in is refused until FEISHU_TENANT_KEY is set in server.env."
+    : "[feishu] FEISHU_TENANT_KEY is not set: people of any Feishu tenant the app is available to can sign in and ask to join. Set it in server.env (or FEISHU_REQUIRE_TENANT_KEY=on to refuse sign-in without it).";
 }
 
 /**
@@ -136,6 +160,11 @@ export async function fetchFeishuProfile(accessToken: string): Promise<SocialAut
     throw new Error("Feishu profile is missing union_id");
   }
   const tenantKey = process.env.FEISHU_TENANT_KEY?.trim();
+  // This fork: the internal Raft can insist on a tenant (see the top of this file).
+  if (!tenantKey && feishuSignInRefusedForMissingTenantKey()) {
+    console.warn("[feishu] sign-in refused: FEISHU_REQUIRE_TENANT_KEY is on and FEISHU_TENANT_KEY is not set");
+    throw new Error("飞书登录还没有配置本公司的租户（FEISHU_TENANT_KEY），暂时不能登录。请联系管理员。");
+  }
   if (tenantKey && user.tenant_key !== tenantKey) {
     console.warn(`[feishu] sign-in refused for tenant ${user.tenant_key ?? "(none)"}: not FEISHU_TENANT_KEY`);
     throw new Error("这个飞书账号不属于本公司，不能登录。");

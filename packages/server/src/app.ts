@@ -832,7 +832,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Stripe webhook must be registered BEFORE express.json() to preserve raw body for signature verification
   app.post("/api/webhooks/stripe", hiddenInRaftInternal, express.raw({ type: "application/json" }), stripeWebhookHandler);
   // Resend webhook must also use the raw body because Svix signatures are payload-sensitive.
-  app.post("/api/webhooks/resend", express.raw({ type: "application/json" }), resendNewsletterWebhookHandler);
+  // This fork: the internal Raft sends no newsletter through Resend, nor uses antiproton or holt-live
+  // (the two callbacks below): with RAFT_INTERNAL on all three answer as if not mounted.
+  app.post("/api/webhooks/resend", hiddenInRaftInternal, express.raw({ type: "application/json" }), resendNewsletterWebhookHandler);
   // antiproton's signed approval hints (routes/antiprotonApprovals.ts): ids
   // only, each one at most a pull; the raw body is what the signature covers.
   const antiprotonApprovalHintLimiter = rateLimit({
@@ -845,6 +847,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
   app.post(
     "/api/integrations/antiproton/approvals",
+    hiddenInRaftInternal,
     antiprotonApprovalHintLimiter,
     express.raw({ type: "application/json", limit: "16kb" }),
     receiveAntiprotonApprovalHint,
@@ -862,6 +865,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
   app.post(
     "/api/webhooks/holt-live/calls/:callId",
+    hiddenInRaftInternal,
     // Registered before express.json() for raw-body signature verification, so attach
     // request observability explicitly to trace the callback HTTP span and agent.voice_call_callback events.
     requestObservabilityMiddleware,
@@ -1454,13 +1458,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // phone scanning it has no session. Requiring auth would land every scan on a
   // login wall. Artifacts behind it are public app builds.
   // This fork: hiddenInRaftInternal on the five mounts below and on /api/raftbench. The internal
-  // Raft hands out no Raft apps (the feeds are on hands.build and GitHub), sends no feedback to
-  // Raft's team and shows no release notes or RaftBench: with RAFT_INTERNAL on they answer as
-  // paths no route takes (middleware/hiddenInRaftInternal.ts).
+  // Raft hands out no Raft apps (the feeds are on hands.build and GitHub), sends no mobile-app
+  // emails (so has no unsubscribe link for them), sends no feedback to Raft's team and shows no
+  // release notes or RaftBench: with RAFT_INTERNAL on they answer as paths no route takes
+  // (middleware/hiddenInRaftInternal.ts).
   app.use("/api/mobile-download", hiddenInRaftInternal, authLimiter, mobileDownloadRouter);
   // Same reason: the /download page is anonymous. Public desktop-beta builds.
   app.use("/api/desktop-download", hiddenInRaftInternal, authLimiter, desktopDownloadRouter);
-  app.use("/api/email/mobile-app", authLimiter, mobileAppEmailUnsubscribeRouter);
+  app.use("/api/email/mobile-app", hiddenInRaftInternal, authLimiter, mobileAppEmailUnsubscribeRouter);
   // Global product release notes: public read of published revisions (anonymous
   // projection). Writes no longer go through the server API; the Release App
   // maintains release notes via direct database access (see

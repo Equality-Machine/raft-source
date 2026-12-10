@@ -63,6 +63,8 @@ export type SettingsTabId = typeof SETTINGS_TABS[number]["id"];
 export function canOpenSettingsTab(
   tab: SettingsTabId,
   capabilities: ServerCapabilities,
+  // This fork: a component passes useRaftInternal() so a tab follows the client config when it answers.
+  raftInternal: boolean = isRaftInternal(),
 ): boolean {
   // This fork: no Plan & Billing page (PR-A); the tab id stays for the links to it (upgrade
   // buttons the internal founder plan never shows, old bookmarks), which then open Account.
@@ -74,7 +76,7 @@ export function canOpenSettingsTab(
       || capabilities.editServerSettings;
   }
   // This fork: the internal Raft sends no feedback to Raft's team; a link to the page opens Account (selfhost/README.md).
-  if (tab === "feedback") return !isRaftInternal();
+  if (tab === "feedback") return !raftInternal;
   return true;
 }
 

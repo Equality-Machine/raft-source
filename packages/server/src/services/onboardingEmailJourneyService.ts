@@ -1,4 +1,5 @@
 import { and, eq, inArray, or } from "drizzle-orm";
+import { isRaftInternal } from "../config/raftInternal";
 import { getDb } from "../db/index";
 import { newsletterAudienceContacts, onboardingEmailJourneys } from "../db/schema";
 import { normalizeEmail } from "./emailNormalization";
@@ -63,6 +64,8 @@ function getReleaseMode(): JourneyReleaseMode {
   if (testConfig?.enabled === true) return "all";
   if (testConfig?.enabled === false) return "disabled";
   if (process.env.ONBOARDING_EMAIL_JOURNEY_ENABLED === "true") return "all";
+  // This fork: the internal Raft sends Raft's onboarding emails only when its env says so.
+  if (isRaftInternal()) return "disabled";
   return "all";
 }
 

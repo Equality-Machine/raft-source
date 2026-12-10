@@ -111,7 +111,7 @@ import { serializeErrorForLog } from "../tracing/safeErrorLog";
 import { backfillServerChannelPublicIds } from "../services/publicIdBackfill";
 import { channels, computerLifecycleOperations, computers as computersTable, machines as machinesTable, servers } from "../db/schema";
 import { requireServerMatchesParam, respondInvalidOrExpiredToken } from "../middleware/auth";
-import { DeviceSessionRevokedError, lockLiveSessionFamily, webSessionFamilyOf } from "../services/sessionService";
+import { DeviceSessionRevokedError, lockLiveSessionFamily, revokeAllUserSessions, webSessionFamilyOf } from "../services/sessionService";
 import { addTraceEvent, createTraceDbQueryTracer, errorClassOf, recordTraceEvent, tracePhase } from "../tracing/semanticTrace";
 import { loadMachineRevocations } from "../services/computerRevocationRead";
 import { traceRouteFailure } from "../tracing/routeFailure";
@@ -3136,6 +3136,17 @@ serverRouter.delete("/:id/members/:memberId", async (req, res) => {
     io?.to(`user:${req.params.memberId}`).emit("server:membership-removed", {
       serverId: req.params.id,
     });
+    // This fork: on the internal Raft the company's only Server is all there is to be in
+    // (services/autoJoinServer.ts), so someone removed from it is signed out everywhere at once:
+    // every session revoked, sockets disconnected, device keys dropped (sessionService). The
+    // removal is committed either way; a failure here is logged.
+    if (await isPermanentInternalServer(req.params.id)) {
+      try {
+        await revokeAllUserSessions(req.params.memberId);
+      } catch (revokeErr) {
+        console.error(`[Servers] removed ${req.params.memberId}, but revoking their sessions failed:`, revokeErr);
+      }
+    }
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof serverService.MemberHasComputerError) {

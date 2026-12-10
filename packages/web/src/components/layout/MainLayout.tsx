@@ -455,6 +455,7 @@ import AnnouncementModal from "../AnnouncementModal";
 import UpgradeDialogHost from "../billing/DeferredUpgradeDialogHost";
 import SeatJoinDialogHost from "../billing/SeatJoinDialog";
 import { useRaftInternal } from "../../store/raftInternal";
+import { HostedOnlyRoute } from "./HostedOnlyRoute";
 import { SearchScopeContext } from "../../features/search/searchScope";
 import { isSearchOverlayEnabled, overlayCloseTarget, rememberNonSearchLocation, resolveSearchOverlayBackground } from "../../features/search/searchOverlayLocation";
 import { useToastViewportFloor } from "../toastViewportBottom";
@@ -859,9 +860,9 @@ function MigrationLogRoute() {
   );
 }
 
-/** Route: /release-notes */
+/** Route: /release-notes. This fork: the internal Raft has none; the address goes home (HostedOnlyRoute). */
 function ReleaseNotesRoute() {
-  return <Suspense fallback={<PanelFallback />}><ReleaseNotesPanel /></Suspense>;
+  return <HostedOnlyRoute><Suspense fallback={<PanelFallback />}><ReleaseNotesPanel /></Suspense></HostedOnlyRoute>;
 }
 
 /** Route: /saved */
@@ -2172,7 +2173,8 @@ const MainColumnRoutes = memo(function MainColumnRoutes({ location }: { location
       <Route path="app/:clientId" element={<RailAppRoute />} />
       <Route path="more" element={<MoreRoute />} />
       <Route path="search" element={<SearchContentRoute />} />
-      <Route path="raftbench" element={<Suspense fallback={<PanelFallback />}><RaftBenchPage /></Suspense>} />
+      {/* This fork: no RaftBench on the internal Raft; the address goes home (HostedOnlyRoute). */}
+      <Route path="raftbench" element={<HostedOnlyRoute><Suspense fallback={<PanelFallback />}><RaftBenchPage /></Suspense></HostedOnlyRoute>} />
       <Route path="assistant" element={<Suspense fallback={<PanelFallback />}><AssistantRoute /></Suspense>} />
       <Route path="settings/:tab?/*" element={<SettingsRoute />} />
       <Route path="activity" element={<InboxContentRoute />} />

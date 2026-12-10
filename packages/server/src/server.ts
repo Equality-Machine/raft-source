@@ -136,6 +136,7 @@ import { configureMetricsDeploymentIdentity, startMetricsServer } from "./metric
 import { createServerTracerFromEnv } from "./tracing/serverTracer";
 import { initPrivacyModeFromEnv } from "./config/privacyMode";
 import { isRaftInternal } from "./config/raftInternal";
+import { feishuTenantKeyStartupWarning } from "./services/feishuAuth";
 import { flushProductEventsBeforeExit, startProductEventIngestSummary } from "./services/productEventIngestSummary";
 import { productScopeDbStore } from "./services/productEventScopeDbWriter";
 import { startContinuousCpuProfilerFromEnv, stopContinuousCpuProfiler } from "./tracing/continuousCpuProfiler";
@@ -485,12 +486,20 @@ async function bootstrap() {
   startOnboardingBriefingOnActivation({ io, orchestrator: agentOrchestrator });
   // Onboarding wakes held for a per-turn runtime driver go once its process is idle.
   startOnboardingHeldWakeRelease({ orchestrator: agentOrchestrator });
+  // This fork: the internal Raft runs none of the hosted service's own workers (hosted Cindy and
+  // runtimes on antiproton, RaftBench, the WeChat bridge, Raft's feedback inbox): with RAFT_INTERNAL
+  // on each of them below is this idle stand-in, so shutdown's stop() calls stay as they are.
+  const raftInternal = isRaftInternal();
+  const raftInternalIdleWorker = { stop: async (): Promise<void> => {} };
+  // This fork: Feishu sign-in on the internal Raft without FEISHU_TENANT_KEY is said loudly (services/feishuAuth.ts).
+  const feishuTenantKeyWarning = feishuTenantKeyStartupWarning();
+  if (feishuTenantKeyWarning) console.warn(`\n${"!".repeat(80)}\n${feishuTenantKeyWarning}\n${"!".repeat(80)}\n`);
   // Hosted Cindy is briefed when her workspace import lands, not on machine:ready-accepted.
-  registerHostedCindyTriggers({ io, orchestrator: agentOrchestrator, trigger: triggerOwnerOnboardingOnAgentActivation, tracer: serverTracer.tracer });
+  if (!raftInternal) registerHostedCindyTriggers({ io, orchestrator: agentOrchestrator, trigger: triggerOwnerOnboardingOnAgentActivation, tracer: serverTracer.tracer });
   // A hosted Cindy has no computer to fire her Day-2 recap; the server does.
-  const hostedCindyRecapWorker = startHostedCindyRecapWorker({ io, orchestrator: agentOrchestrator, tracer: serverTracer.tracer });
+  const hostedCindyRecapWorker = raftInternal ? raftInternalIdleWorker : startHostedCindyRecapWorker({ io, orchestrator: agentOrchestrator, tracer: serverTracer.tracer });
   // Yesterday's hosted spend, per agent and for the onboarding budget, as trace events for the daily report.
-  const hostedRuntimeDailySpendWorker = startHostedRuntimeDailySpendWorker({ tracer: serverTracer.tracer });
+  const hostedRuntimeDailySpendWorker = raftInternal ? raftInternalIdleWorker : startHostedRuntimeDailySpendWorker({ tracer: serverTracer.tracer });
   // New-server onboarding funnel (T3): aggregates to otel.logs every 6 hours, plus the one
   // milestone no table kept, a Computer's first connection.
   startMachineFirstConnectRecorder({ orchestrator: agentOrchestrator });
@@ -865,7 +874,7 @@ async function bootstrap() {
   // the Hands reporter change feed and pushes a reporter's unread total when a
   // ticket of theirs got a new public reply. Off unless
   // HANDS_FEEDBACK_UNREAD_RECONCILE_ENABLED=true.
-  const productFeedbackUnreadReconcileWorker = startProductFeedbackUnreadReconcileWorker({ tracer: serverTracer.tracer });
+  const productFeedbackUnreadReconcileWorker = raftInternal ? raftInternalIdleWorker : startProductFeedbackUnreadReconcileWorker({ tracer: serverTracer.tracer });
   // Interactive link cards: the first-send deadline, view, reconciliation and trim sweeps, once a minute
   // (RFC 076 §3.7, §5.2); a moved operation is hinted to its viewer (§6.8).
   const linkCardSweepWorker = startLinkCardSweepWorker({ tracer: serverTracer.tracer, io });
@@ -887,12 +896,12 @@ async function bootstrap() {
   // sweep over this replica's connected computers. Off by default: it runs only with
   // THIRD_PARTY_EVENT_REDELIVERY_SWEEP_ENABLED=true (and not THIRD_PARTY_EVENT_REDELIVERY_ENABLED=false).
   const thirdPartyEventRedeliveryWorker = startThirdPartyEventRedeliveryWorker({ agentOrchestrator });
-  const raftbenchWorker = startRaftbenchWorker(agentOrchestrator);
+  const raftbenchWorker = raftInternal ? raftInternalIdleWorker : startRaftbenchWorker(agentOrchestrator);
   const assistantDoorbellWorker = startAssistantDoorbellWorker({ agentOrchestrator, tracer: serverTracer.tracer });
   // The personal assistant's WeChat bridge: one long poll per active binding
   // across replicas (a lease per binding), mirroring WeChat-turn replies back.
   // Idle without WECHAT_BRIDGE_CREDENTIAL_ENCRYPTION_KEY; WECHAT_BRIDGE_WORKER_DISABLED=1 turns it off.
-  const wechatBridgeWorker = startWeChatBridgeWorker({ io, orchestrator: agentOrchestrator, tracer: serverTracer.tracer });
+  const wechatBridgeWorker = raftInternal ? raftInternalIdleWorker : startWeChatBridgeWorker({ io, orchestrator: agentOrchestrator, tracer: serverTracer.tracer });
   // First-party apps' interval jobs (apps/firstPartyApps.ts: FirstPartyApp.jobs.every),
   // their notices pushed through this orchestrator. One run per job at a time;
   // shutdown waits for the runs in flight, so their pushes don't run against
@@ -913,7 +922,7 @@ async function bootstrap() {
     io,
     orchestrator: agentOrchestrator,
   });
-  const hostedAgentMigrationImporterWorker = startHostedAgentMigrationImporterWorker({ io, orchestrator: agentOrchestrator });
+  const hostedAgentMigrationImporterWorker = raftInternal ? raftInternalIdleWorker : startHostedAgentMigrationImporterWorker({ io, orchestrator: agentOrchestrator });
   // RFC 073: recover durable tasks whose inline run was lost. Off unless DURABLE_TASKS_ENABLED=true.
   const durableTaskRecovery = startDurableTaskRecovery({ registry: durableTaskRegistry, tracer: serverTracer.tracer });
   configureJointDepartureEffects(jointMembershipDepartureEffects(agentOrchestrator));
@@ -951,9 +960,9 @@ async function bootstrap() {
   // Marketplace review decisions (App Admin's): agent:deleted and the credential revocation
   // signal for removed bots, permission-updates:changed; every 5 s, oldest-age gauge alongside.
   const marketplaceReviewOutboxWorker = startMarketplaceReviewOutboxWorker({ sinks: marketplaceReviewSinks, tracer: serverTracer.tracer });
-  const agentRuntimeProvisionWorker = startAgentRuntimeProvisionWorker({ tracer: serverTracer.tracer });
+  const agentRuntimeProvisionWorker = raftInternal ? raftInternalIdleWorker : startAgentRuntimeProvisionWorker({ tracer: serverTracer.tracer });
   // antiproton held-call approvals: the reconcile of each configured target (none: idle).
-  const agentRuntimeApprovalWorker = startAgentRuntimeApprovalWorker({ io });
+  const agentRuntimeApprovalWorker = raftInternal ? raftInternalIdleWorker : startAgentRuntimeApprovalWorker({ io });
 
   // Start Prometheus metrics endpoint
   startMetricsServer();

@@ -17,12 +17,24 @@
 // which every sign-in path goes through (web callback, Raft Desktop's loopback, the apps), and
 // again inside the transaction that creates the account (userService.createSocialUser).
 // With RAFT_INTERNAL off nothing here runs. Tables: db/forkSchema.ts.
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+//
+// PR-E (selfhost/README.md, "飞书机器人通知" and "成员闭环"):
+// - A new request (or one still waiting after ADMISSION_REMINDER_AFTER_MS) sends the Server's
+//   owners and admins a Feishu card (services/feishuBot.ts); an answer sends the person one.
+// - The list says whether each person with an account is still in the Server, and also names
+//   Feishu people removed from it who never had a request (accounts from before admissions).
+// - readmitFeishuMember brings a removed person back as a member (an admin's direct add).
+import { and, asc, desc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { getConfiguredAppUrl } from "../config/appUrl";
 import { isRaftInternal } from "../config/raftInternal";
 import { getDb, type DatabaseExecutor } from "../db/index";
 import { forkFeishuAdmissions, forkFeishuPreallowedEmails, type FeishuAdmissionStatus } from "../db/forkSchema";
-import { userAuthIdentities } from "../db/schema";
+import { serverMembers, serverMembershipDepartures, servers, userAuthIdentities, users } from "../db/schema";
+import { autoJoinServerSlug } from "./autoJoinServer";
 import { FEISHU_PLACEHOLDER_EMAIL_DOMAIN } from "./feishuAuth";
+import { isFeishuBotNotificationsEnabled, notifyFeishuInBackground, runFeishuBotTaskInBackground, type FeishuCardInput } from "./feishuBot";
+import { acquireServerLock, SERVER_MEMBERSHIP_ADMISSION_LOCK_NAMESPACE } from "./planService";
+import * as serverService from "./serverService";
 import type { SocialAuthProfile } from "./socialAuthService";
 
 export const FEISHU_ADMISSION_PENDING_CODE = "feishu_admission_pending";
@@ -92,12 +104,13 @@ export async function admitNewSocialAccount(profile: SocialAuthProfile, db: Data
     avatarUrl: profile.avatarUrl ?? null,
   };
 
-  const outcome = await db.transaction(async (tx): Promise<FeishuAdmissionStatus | "preallowed"> => {
-    const [existing] = await tx.select({ status: forkFeishuAdmissions.status })
+  // `remind`: the owners and admins hear of this request now (a new one, or one still waiting long after the last time).
+  const { outcome, remind } = await db.transaction(async (tx): Promise<{ outcome: FeishuAdmissionStatus | "preallowed"; remind: boolean }> => {
+    const [existing] = await tx.select({ status: forkFeishuAdmissions.status, lastRequestedAt: forkFeishuAdmissions.lastRequestedAt })
       .from(forkFeishuAdmissions)
       .where(eq(forkFeishuAdmissions.unionId, unionId))
       .for("update");
-    if (existing?.status === "approved") return "approved";
+    if (existing?.status === "approved") return { outcome: "approved", remind: false };
 
     const [preallowed] = email
       ? await tx.select().from(forkFeishuPreallowedEmails).where(eq(forkFeishuPreallowedEmails.email, email)).for("update")
@@ -122,23 +135,116 @@ export async function admitNewSocialAccount(profile: SocialAuthProfile, db: Data
       await tx.update(forkFeishuPreallowedEmails)
         .set({ usedAt: now, usedByUnionId: unionId })
         .where(eq(forkFeishuPreallowedEmails.email, preallowed.email));
-      return "preallowed";
+      return { outcome: "preallowed", remind: false };
     }
 
     if (existing) {
+      const now = new Date();
       await tx.update(forkFeishuAdmissions)
-        .set({ ...fields, lastRequestedAt: new Date() })
+        .set({ ...fields, lastRequestedAt: now })
         .where(eq(forkFeishuAdmissions.unionId, unionId));
-      return existing.status;
+      // Signing in again and again while waiting does not ping the admins each time.
+      const remind = existing.status === "pending"
+        && now.getTime() - existing.lastRequestedAt.getTime() >= ADMISSION_REMINDER_AFTER_MS;
+      return { outcome: existing.status, remind };
     }
     await tx.insert(forkFeishuAdmissions).values({ unionId, ...fields, status: "pending" });
-    return "pending";
+    return { outcome: "pending", remind: true };
   });
 
   if (outcome === "approved" || outcome === "preallowed") return;
   if (outcome === "rejected") throw new FeishuAdmissionError(FEISHU_ADMISSION_REJECTED_CODE);
   console.info(`[feishu-admission] request from ${unionId} is waiting for an admin`);
+  if (remind) notifyAdmissionAnswerersInBackground({ unionId, name: fields.name, email: normalizeAdmissionEmail(fields.email) });
   throw new FeishuAdmissionError(FEISHU_ADMISSION_PENDING_CODE);
+}
+
+// ── Feishu cards about requests (services/feishuBot.ts; nothing is sent unless the bot is on) ──
+
+/** A request still waiting this long since the person last asked reminds the admins at their next sign-in. */
+export const ADMISSION_REMINDER_AFTER_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * The Server whose owners and admins answer requests: AUTO_JOIN_SERVER_SLUG's (routes/feishuAdmissions.ts
+ * answers there only), or, without it, every Server (the internal Raft has one).
+ */
+async function admissionAnswerers(db: DatabaseExecutor): Promise<{ slug: string | null; unionIds: string[] }> {
+  const slug = autoJoinServerSlug();
+  const rows = await db.select({ slug: servers.slug, unionId: userAuthIdentities.providerUserId })
+    .from(serverMembers)
+    .innerJoin(servers, and(eq(servers.id, serverMembers.serverId), isNull(servers.deletedAt)))
+    .innerJoin(users, and(eq(users.id, serverMembers.userId), isNull(users.retiredAt)))
+    .innerJoin(userAuthIdentities, and(eq(userAuthIdentities.userId, serverMembers.userId), eq(userAuthIdentities.provider, "feishu")))
+    .where(and(
+      inArray(serverMembers.role, ["owner", "admin"]),
+      slug ? eq(servers.slug, slug) : undefined,
+    ))
+    .limit(LIST_LIMIT);
+  return { slug: slug ?? rows[0]?.slug ?? null, unionIds: [...new Set(rows.map((row) => row.unionId))] };
+}
+
+/** Where a card's button goes: APP_URL + path, or null when APP_URL is not configured (no card then). */
+function appLink(path: string): string | null {
+  const appUrl = getConfiguredAppUrl();
+  return appUrl ? `${appUrl}${path}` : null;
+}
+
+/** A new request: a card to every owner and admin who signs in with Feishu. Never throws, never waits. */
+export function notifyAdmissionAnswerersInBackground(
+  request: { unionId: string; name: string | null; email: string | null },
+  db: DatabaseExecutor = getDb(),
+): void {
+  if (!isFeishuBotNotificationsEnabled()) return;
+  runFeishuBotTaskInBackground(async () => {
+    const { slug, unionIds } = await admissionAnswerers(db);
+    const url = appLink(slug ? `/s/${encodeURIComponent(slug)}/settings/administration` : "/");
+    if (!url || unionIds.length === 0) {
+      console.warn(`[feishu-admission] no card about ${request.unionId}: ${url ? "no owner or admin signs in with Feishu" : "APP_URL is not set"}`);
+      return;
+    }
+    const who = request.name?.trim() || request.email || "有人";
+    notifyFeishuInBackground(unionIds, {
+      title: `新的加入申请：${who}`,
+      body: `${who}${request.email && request.email !== who ? `（${request.email}）` : ""} 用飞书登录了 Raft，正在等待管理员批准。`,
+      url,
+      buttonLabel: "去处理申请",
+      template: "orange",
+    }, "[feishu-admission]");
+  }, "[feishu-admission]");
+}
+
+/** What the person who asked is told by card: approved, rejected, or brought back into the Server. */
+export function notifyFeishuApplicantInBackground(unionId: string, answer: "approved" | "rejected" | "rejoined", serverSlug?: string | null): void {
+  if (!isFeishuBotNotificationsEnabled()) return;
+  const url = appLink(answer === "rejoined" && serverSlug ? `/s/${encodeURIComponent(serverSlug)}` : "/");
+  if (!url) {
+    console.warn(`[feishu-admission] no card to ${unionId}: APP_URL is not set`);
+    return;
+  }
+  const cards: Record<typeof answer, FeishuCardInput> = {
+    approved: {
+      title: "你加入 Raft 的申请已通过",
+      body: "管理员批准了你的申请。再用飞书登录一次，就会为你开好账号。",
+      url,
+      buttonLabel: "登录 Raft",
+      template: "green",
+    },
+    rejected: {
+      title: "你加入 Raft 的申请没有通过",
+      body: "管理员没有批准你的申请。如果你觉得有误，请联系管理员。",
+      url,
+      buttonLabel: "打开 Raft",
+      template: "red",
+    },
+    rejoined: {
+      title: "你已重新加入 Raft",
+      body: "管理员把你重新加回了工作区。用飞书登录即可继续使用。",
+      url,
+      buttonLabel: "打开 Raft",
+      template: "green",
+    },
+  };
+  notifyFeishuInBackground([unionId], cards[answer], "[feishu-admission]");
 }
 
 /** In the transaction that makes the account (userService.createSocialUser): approved, or refused. */
@@ -168,6 +274,20 @@ export interface FeishuAdmissionRequestView {
   preallowedEmail: string | null;
   /** The account their sign-in made, once there is one. */
   accountUserId: string | null;
+  /** With a Server to look at (listFeishuAdmissions(serverId)) and an account: whether they are in it now. */
+  inServer?: boolean;
+  /** …and whether an owner or admin removed them from it (POST /:unionId/rejoin brings them back). */
+  removedFromServer?: boolean;
+}
+
+/** A Feishu person removed from the Server who has no request row (an account from before admissions). */
+export interface FeishuRemovedMemberView {
+  unionId: string;
+  userId: string;
+  name: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+  removedAt: string;
 }
 
 export interface FeishuPreallowedEmailView {
@@ -179,9 +299,15 @@ export interface FeishuPreallowedEmailView {
 const STATUS_ORDER = sql`CASE ${forkFeishuAdmissions.status} WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END`;
 const LIST_LIMIT = 500;
 
-export async function listFeishuAdmissions(db: DatabaseExecutor = getDb()): Promise<{
+/**
+ * The requests (pending first) and the pre-allowed emails. With `serverId`, each request with an
+ * account also says whether that person is in the Server now (inServer, removedFromServer), and
+ * `removedMembers` lists the Feishu people removed from it who have no request.
+ */
+export async function listFeishuAdmissions(serverId?: string | null, db: DatabaseExecutor = getDb()): Promise<{
   requests: FeishuAdmissionRequestView[];
   preallowed: FeishuPreallowedEmailView[];
+  removedMembers?: FeishuRemovedMemberView[];
 }> {
   const rows = await db.select({
     admission: forkFeishuAdmissions,
@@ -197,6 +323,19 @@ export async function listFeishuAdmissions(db: DatabaseExecutor = getDb()): Prom
   const preallowed = await db.select().from(forkFeishuPreallowedEmails)
     .orderBy(asc(forkFeishuPreallowedEmails.usedAt), desc(forkFeishuPreallowedEmails.addedAt))
     .limit(LIST_LIMIT);
+  const accountIds = rows.map((row) => row.accountUserId).filter((id): id is string => !!id);
+  const [members, departures, removedMembers] = serverId
+    ? await Promise.all([
+      accountIds.length === 0 ? [] : db.select({ userId: serverMembers.userId }).from(serverMembers)
+        .where(and(eq(serverMembers.serverId, serverId), inArray(serverMembers.userId, accountIds))),
+      accountIds.length === 0 ? [] : db.select({ userId: serverMembershipDepartures.userId, reason: serverMembershipDepartures.reason })
+        .from(serverMembershipDepartures)
+        .where(and(eq(serverMembershipDepartures.serverId, serverId), inArray(serverMembershipDepartures.userId, accountIds))),
+      listRemovedFeishuMembersWithoutRequest(serverId, db),
+    ])
+    : [[], [], null];
+  const inServer = new Set(members.map((row) => row.userId));
+  const removed = new Set(departures.filter((row) => row.reason === "removed").map((row) => row.userId));
   return {
     requests: rows.map(({ admission, accountUserId }) => ({
       unionId: admission.unionId,
@@ -210,27 +349,66 @@ export async function listFeishuAdmissions(db: DatabaseExecutor = getDb()): Prom
       decidedAt: admission.decidedAt?.toISOString() ?? null,
       preallowedEmail: admission.preallowedEmail,
       accountUserId: accountUserId ?? null,
+      ...(serverId && accountUserId ? {
+        inServer: inServer.has(accountUserId),
+        removedFromServer: !inServer.has(accountUserId) && removed.has(accountUserId),
+      } : {}),
     })),
     preallowed: preallowed.map((row) => ({
       email: row.email,
       addedAt: row.addedAt.toISOString(),
       usedAt: row.usedAt?.toISOString() ?? null,
     })),
+    ...(removedMembers ? { removedMembers } : {}),
   };
 }
 
-/** Approve or reject one request. False when there is no request from that person. */
+/** Feishu people an owner or admin removed from `serverId`, not back since, who have no request row. */
+async function listRemovedFeishuMembersWithoutRequest(serverId: string, db: DatabaseExecutor): Promise<FeishuRemovedMemberView[]> {
+  const rows = await db.select({
+    unionId: userAuthIdentities.providerUserId,
+    userId: users.id,
+    name: users.name,
+    displayName: users.displayName,
+    email: users.email,
+    avatarUrl: users.avatarUrl,
+    removedAt: serverMembershipDepartures.departedAt,
+  })
+    .from(serverMembershipDepartures)
+    .innerJoin(users, and(eq(users.id, serverMembershipDepartures.userId), isNull(users.retiredAt)))
+    .innerJoin(userAuthIdentities, and(eq(userAuthIdentities.userId, users.id), eq(userAuthIdentities.provider, "feishu")))
+    .where(and(
+      eq(serverMembershipDepartures.serverId, serverId),
+      eq(serverMembershipDepartures.reason, "removed"),
+      notExists(db.select({ unionId: forkFeishuAdmissions.unionId }).from(forkFeishuAdmissions)
+        .where(eq(forkFeishuAdmissions.unionId, userAuthIdentities.providerUserId))),
+      notExists(db.select({ userId: serverMembers.userId }).from(serverMembers)
+        .where(and(eq(serverMembers.serverId, serverId), eq(serverMembers.userId, users.id)))),
+    ))
+    .orderBy(desc(serverMembershipDepartures.departedAt))
+    .limit(LIST_LIMIT);
+  return rows.map((row) => ({
+    unionId: row.unionId,
+    userId: row.userId,
+    name: row.displayName?.trim() || row.name || null,
+    email: normalizeAdmissionEmail(row.email),
+    avatarUrl: row.avatarUrl,
+    removedAt: row.removedAt.toISOString(),
+  }));
+}
+
+/** Approve or reject one request: the request as decided, or null when there is no request from that person. */
 export async function decideFeishuAdmission(
   unionId: string,
   decision: Exclude<FeishuAdmissionStatus, "pending">,
   adminUserId: string,
   db: DatabaseExecutor = getDb(),
-): Promise<boolean> {
-  const updated = await db.update(forkFeishuAdmissions)
+): Promise<{ unionId: string; name: string | null; email: string | null } | null> {
+  const [updated] = await db.update(forkFeishuAdmissions)
     .set({ status: decision, decidedAt: new Date(), decidedBy: adminUserId })
     .where(eq(forkFeishuAdmissions.unionId, unionId))
-    .returning({ unionId: forkFeishuAdmissions.unionId });
-  return updated.length > 0;
+    .returning({ unionId: forkFeishuAdmissions.unionId, name: forkFeishuAdmissions.name, email: forkFeishuAdmissions.email });
+  return updated ? { ...updated, email: normalizeAdmissionEmail(updated.email) } : null;
 }
 
 /** Let an email in ahead of time (idempotent). The email must already be normalized. */
@@ -246,4 +424,45 @@ export async function removePreallowedFeishuEmail(email: string, db: DatabaseExe
     .where(eq(forkFeishuPreallowedEmails.email, email))
     .returning({ email: forkFeishuPreallowedEmails.email });
   return removed.length > 0;
+}
+
+// ── Bringing a removed person back (POST /api/servers/:id/feishu-admissions/:unionId/rejoin) ──
+
+export type FeishuRejoinOutcome =
+  | { kind: "rejoined"; userId: string; name: string | null }
+  /** They are in the Server already (any role): nothing changed. */
+  | { kind: "already_member"; userId: string }
+  /** No account signs in with this union_id (yet). */
+  | { kind: "no_account" };
+
+/**
+ * An owner or admin adds a Feishu person with an account back to `serverId` as a member: the
+ * direct add an invite would make (serverService.addMember, which also clears their `removed`
+ * departure row, so AUTO_JOIN_SERVER_SLUG takes them in again at later sign-ins). Under the Server's
+ * admission lock, like every other way in. The deployment's user limit still holds:
+ * DeploymentUserLimitError comes through to the caller.
+ */
+export async function readmitFeishuMember(
+  serverId: string,
+  unionId: string,
+  adminUserId: string,
+  db: DatabaseExecutor = getDb(),
+): Promise<FeishuRejoinOutcome> {
+  const [account] = await db.select({ userId: users.id, name: users.name, displayName: users.displayName })
+    .from(userAuthIdentities)
+    .innerJoin(users, and(eq(users.id, userAuthIdentities.userId), isNull(users.retiredAt)))
+    .where(and(eq(userAuthIdentities.provider, "feishu"), eq(userAuthIdentities.providerUserId, unionId)));
+  if (!account) return { kind: "no_account" };
+  return db.transaction(async (tx): Promise<FeishuRejoinOutcome> => {
+    await acquireServerLock(tx, serverId, SERVER_MEMBERSHIP_ADMISSION_LOCK_NAMESPACE);
+    const role = await serverService.lockServerMembershipForAdmission(tx, serverId, account.userId);
+    if (role) return { kind: "already_member", userId: account.userId };
+    const added = await serverService.addMember(serverId, account.userId, "member", {
+      executor: tx,
+      agreementAudit: { actorUserId: adminUserId, source: "admin-add" },
+    });
+    return added
+      ? { kind: "rejoined", userId: account.userId, name: account.displayName?.trim() || account.name || null }
+      : { kind: "already_member", userId: account.userId };
+  });
 }

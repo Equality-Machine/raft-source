@@ -97,7 +97,8 @@ prepend-rules:
    - 然后在 `server.env` 里加一行 `FEISHU_OAUTH_SCOPE=contact:user.email:readonly contact:user.employee:readonly`。
 4. 在「版本管理与发布」里发布一个版本。可用范围选要用 Raft 的人；不在可用范围里的人登录会被飞书拒绝。
 5. 在 dell3 的 `/data/raft/server.env` 里填上 `FEISHU_APP_ID` 和 `FEISHU_APP_SECRET`。
-   - `FEISHU_TENANT_KEY`：填公司飞书的 tenant_key，填了以后只放行本公司的飞书账号。内部版（`RAFT_INTERNAL=on`）**一定要填**，不然别的公司的飞书账号也能提交申请。
+   - `FEISHU_TENANT_KEY`：填公司飞书的 tenant_key，填了以后只放行本公司的飞书账号。内部版（`RAFT_INTERNAL=on`）**一定要填**，不然别的公司的飞书账号也能提交申请。没填时 server 启动会打一段 `!!!` 包住的警告；再加 `FEISHU_REQUIRE_TENANT_KEY=on`，没填就拒绝所有飞书登录。
+   - `FEISHU_BOT_NOTIFICATIONS=on`（可选）：用飞书机器人发通知卡片，见下面「飞书机器人通知」。
    - 填完后重建 server 容器：先执行上面「常用操作」里的 `export` 和 `alias`，再运行 `rc up -d --no-deps server`。
 
 没配 `FEISHU_APP_ID` 时，登录页不显示飞书按钮，其他都不受影响。
@@ -108,10 +109,25 @@ prepend-rules:
 
 - 如果还不是这个工作区的成员，会被自动加为普通成员（member），不需要邀请。
 - 从首页登录的人直接进入这个工作区。只在一个工作区里的人，打开首页也直接进入它。
-- 被管理员移出过的人不会被自动加回来。内部版没有邀请入口，要加回来得用接口邀请他的账号邮箱（`POST /api/servers/<id>/invites`），这是已知的缺口。
+- 被管理员移出过的人不会被自动加回来。要加回来，管理员在「设置 → 管理 → 成员申请」里找到这个人，点「重新加入」（`POST /api/servers/<id>/feishu-admissions/<union_id>/rejoin`）。
+- 被移出工作区的人会立刻在所有设备上退出登录（所有会话作废、连接断开）。
 - 整个部署最多 100 个人（本 fork 把上游的 5 调高了）。到了 100 人以后，新登录的人照样能登录，但进不了工作区；server 日志里会记一行 `[auto-join] ... user limit`。
 
 能自动进来的人，是飞书应用「可用范围」里、并且经管理员批准或预先放行、开了账号的人。
+
+## 飞书机器人通知
+
+`server.env` 里加 `FEISHU_BOT_NOTIFICATIONS=on`（还要有 `RAFT_INTERNAL=on`、`FEISHU_APP_ID`、`FEISHU_APP_SECRET`，`APP_URL` 要填 `https://raft.efflora-ai.com`），重建 server 后：
+
+- 有人提交加入申请时，工作区的所有者和管理员会收到一张飞书卡片，点开去处理申请。同一个人反复登录，12 小时内只提醒一次。
+- 申请被批准、被拒绝，或者被「重新加入」时，申请人收到一张卡片。
+- 平时的通知（私信、@ 你、你关注的频道等，按各人的通知设置）也会发一张卡片，点「在 Raft 中查看」打开那条消息。这个人正在电脑上用 Raft（桌面端或浏览器里最近 3 分钟有操作）时不发。
+
+飞书开放平台上，这个应用要做两件事：在「添加应用能力」里加上「机器人」；在「权限管理」里开通「以应用的身份发消息」（`im:message:send_as_bot`），然后发布新版本。只有在应用「可用范围」里的人能收到卡片。发不出去不影响其他通知，server 日志里会记 `[Notifications] Feishu card not sent` 或 `[feishu-bot]`。
+
+## 审计日志
+
+内部版的「设置 → 管理」最下面有「审计日志」，所有者和管理员能看：谁批准、拒绝了加入申请，谁预先放行了哪个邮箱，谁把人移出或重新加回，角色变更等。可以按类别筛选，一次显示 50 条，点「加载更多」往前翻。
 
 ## 在 dell3 上跑 Agent
 

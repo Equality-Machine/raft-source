@@ -36,6 +36,7 @@ import { LabsTabContent } from "../../features/settings/labs/LabsTabContent";
 import { AppearanceSection } from "../../features/settings/appearance/AppearanceSection";
 import { AboutSection } from "../../features/settings/about/AboutSection";
 import { AppAuthorizationsTab } from "../../features/settings/appAuthorizations/AppAuthorizationsTab";
+import { useRaftInternal } from "../../store/raftInternal";
 
 export function SettingsPanel({
   tab: tabProp,
@@ -66,6 +67,9 @@ export function SettingsPanel({
   const slackBridgeEnabled = isSlackBridgeSurfaceEnabled(slackBridgeGate);
   const personalAccountsGate = useServerFeatureFlag(MCP_PERSONAL_ACCOUNTS_FEATURE_FLAG_KEY);
   const { capabilities, role } = useServerPermissions();
+  // This fork: re-rendered when the client config answers, so a cold load that remembered "off"
+  // does not keep showing a tab the internal Raft has none of (settingsNavigation.ts).
+  const raftInternal = useRaftInternal();
   // A gated tab opened directly (a link, the App's embed) waits for its flag
   // instead of showing Account until it arrives and then switching
   // (#triage:#166). Only a flag that is off falls back to Account. App
@@ -77,7 +81,7 @@ export function SettingsPanel({
     || (requestedSettingsTab === "authorized-accounts" && !canViewAppAuthorizations(role));
   const settingsTab = gatedTabPending
     ? requestedSettingsTab
-    : gatedTabClosed || !canOpenSettingsTab(requestedSettingsTab, capabilities)
+    : gatedTabClosed || !canOpenSettingsTab(requestedSettingsTab, capabilities, raftInternal)
     ? "account"
     : requestedSettingsTab;
   // Every tab title maps through the catalog — and now the type says so, so the

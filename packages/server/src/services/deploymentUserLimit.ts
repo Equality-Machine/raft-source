@@ -36,6 +36,7 @@
 // other across it.
 import { DEPLOYMENT_USER_LIMIT_REACHED_CODE, RAFT_LICENSE_CONTACT_EMAIL, type ServerRole } from "@botiverse/raft-shared";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { isRaftInternal } from "../config/raftInternal";
 import { getDb, type DatabaseExecutor } from "../db/index";
 import { serverMembers, servers, users } from "../db/schema";
 import { humanUserLimit } from "../edition";
@@ -52,6 +53,9 @@ export const DEPLOYMENT_USER_LIMIT_LOCK_NAMESPACE = 0x48554c4d; // "HULM"
 const DEPLOYMENT_USER_LIMIT_LOCK_KEY = 0;
 
 export function deploymentUserLimitSentence(limit: number): string {
+  // This fork: the internal Raft's limit is its own (edition.ts), so the refusal names no license
+  // and no vendor address; the web shows its own words for the code (deploymentUserLimitCopy).
+  if (isRaftInternal()) return `This deployment has reached its limit of ${limit} people. Contact your workspace administrator.`;
   return `This Raft Community Edition deployment already has ${limit} people, the Raft License limit. To go above it, email ${RAFT_LICENSE_CONTACT_EMAIL} for a separate license.`;
 }
 

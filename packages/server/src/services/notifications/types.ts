@@ -232,6 +232,12 @@ export interface NotificationTransportCounts {
   desktopUnconfirmed?: number;
   /** Phone alerts sent because no computer path confirmed delivery (never alert nowhere). Absent when 0. */
   mobileFallback?: number;
+  /** This fork: Feishu bot cards sent (transports/feishuBot.ts). Absent when 0. */
+  feishuBot?: number;
+  /** This fork: Feishu bot cards not sent because Feishu refused them (logged). Absent when 0. */
+  feishuBotFailed?: number;
+  /** This fork: Feishu bot cards not sent because the person was using Raft. Absent when 0. */
+  feishuBotSkippedByPresence?: number;
 }
 
 export type NotificationDecision =
