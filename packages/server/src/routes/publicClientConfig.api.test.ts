@@ -114,3 +114,22 @@ test("public client config: artifactsEmbedOrigin is ARTIFACTS_EMBED_ORIGIN when 
     await close();
   }
 });
+
+// This fork: RAFT_INTERNAL (config/raftInternal.ts). The web hides what the internal Raft has
+// no use for when it reads `raftInternal: true`; off sends no field, so upstream's answer is unchanged.
+test("public client config: raftInternal is true under RAFT_INTERNAL=on and absent otherwise", async () => {
+  const { baseUrl, close } = await openTestApp("pglite://", 0, { humanActivityMuteFlagDefaultEnabled: true });
+  const before = process.env.RAFT_INTERNAL;
+  try {
+    delete process.env.RAFT_INTERNAL;
+    assert.equal("raftInternal" in await (await fetch(`${baseUrl}/api/public/client-config`)).json(), false);
+    process.env.RAFT_INTERNAL = "on";
+    assert.equal(((await (await fetch(`${baseUrl}/api/public/client-config`)).json()) as { raftInternal?: unknown }).raftInternal, true);
+    process.env.RAFT_INTERNAL = "off";
+    assert.equal("raftInternal" in await (await fetch(`${baseUrl}/api/public/client-config`)).json(), false);
+  } finally {
+    if (before === undefined) delete process.env.RAFT_INTERNAL;
+    else process.env.RAFT_INTERNAL = before;
+    await close();
+  }
+});

@@ -26,7 +26,7 @@ git fetch upstream && git checkout main && git merge upstream/main
 git push origin main      # 推上去后 CI 会跑，dell3 也会自动部署
 ```
 
-上游文件里我们只改了一处：`.github/workflows/close-external-prs.yml` 的 `if` 条件，让它只在上游仓库里关 PR，不然它会把我们自己的 PR 也关掉。合并时如果这个文件冲突，保留我们这一行。
+上游文件里我们改过的地方都带 `This fork` 注释（见下面「内部定制」），合并冲突时用 `git grep -n "This fork"` 核对每一处都还在。另外 `.github/workflows/close-external-prs.yml` 的 `if` 条件也改过，让它只在上游仓库里关 PR，不然它会把我们自己的 PR 也关掉。合并时如果这个文件冲突，保留我们这一行。
 
 ## 组成
 
@@ -147,6 +147,32 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 - 创建时选电脑 dell3。免费版不能把 Agent 换到别的电脑。
 - 最省事的运行方式是「Built-in」：选一个模型服务商，填它的 API Key。
 - 用 Claude Code、Codex 之类，要先在 dell3 上以 `raft-agent` 身份安装并登录。
+
+## 内部定制（RAFT_INTERNAL）
+
+这套 Raft 只给公司内部用，在上游的基础上做了定制。方案见 PR-A 到 PR-D 的说明，原则是**关入口，不删内核**：上游每 1–2 周发一次整仓快照，硬删的话每次合并都要重修编译。
+
+- **开关**：`compose.yaml` 给 server 设了 `RAFT_INTERNAL=on`。在 `raft.env` 里写 `RAFT_INTERNAL=off` 就回到上游的行为。服务端的判断在 `packages/server/src/config/raftInternal.ts`；网页从 `/api/public/client-config` 的 `raftInternal` 字段读，见 `packages/web/src/store/raftInternal.ts`。
+- **标注**：fork 改过的每一处上游代码都带 `This fork` 注释。合并上游时 `git grep -n "This fork"` 就能找到所有改动点。
+- **数据库**：fork 自己的数据改动不加 drizzle 迁移（上游编号还在涨，迟早撞号），而是放在 `scripts/fork-steps/*.sql`。`migrate.mjs` 跑完上游的迁移后按文件名顺序执行它们，每次部署都跑，所以每一步都要能重复执行。
+- **多语言词条**：删掉的界面留下的词条不删，免得每次改 9 个语言文件。
+- **整块删掉的模块**：连同它的测试和 `packages/web/scripts/module-shape-baseline` 里的基线一起删。
+
+### 套餐和计费
+
+（待补）
+
+### 只有一个服务器
+
+（待补）
+
+### 飞书登录要管理员批准
+
+（待补）
+
+### 官方云服务的入口
+
+（待补）
 
 ## 已知限制
 

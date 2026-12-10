@@ -1,6 +1,7 @@
 import { Router, type Router as RouterType } from "express";
 import { appHosts, artifactsEmbedOrigin } from "../platform/links";
 import { isPrivacyModeOn } from "../config/privacyMode";
+import { isRaftInternal } from "../config/raftInternal";
 
 // Per-deploy client config (#proj-workspace:fbc76200): what every client of this deployment (the
 // web at each page load, signed in or not; the mobile App) needs to know about the deployment
@@ -22,6 +23,9 @@ publicClientConfigRouter.get("/", (_req, res) => {
     // RAFT_PRIVACY_MODE (config/privacyMode.ts): the web then sends no telemetry. Present only
     // when on; a client reads a missing field (off, or an older server) as off.
     ...(isPrivacyModeOn() ? { privacyMode: true } : {}),
+    // This fork: RAFT_INTERNAL (config/raftInternal.ts), the web's store/raftInternal.ts.
+    // Present only when on, like privacyMode.
+    ...(isRaftInternal() ? { raftInternal: true } : {}),
     // The content Worker's embed host (artifactsEmbedOrigin), or null: the web's Share → Embed.
     artifactsEmbedOrigin: artifactsEmbedOrigin(),
   });
