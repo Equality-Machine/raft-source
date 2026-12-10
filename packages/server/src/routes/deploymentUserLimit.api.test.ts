@@ -14,9 +14,9 @@ import { createApiTest } from "../test/integration/apiTest";
 import { seedUser, sha256 } from "../test/externalInviteFixture";
 import { seedBoundGuest } from "../test/guestFixture";
 
-// The Raft License's user limit (Part I §2; edition.ts HUMAN_USER_LIMIT,
+// The Human User Limit (edition.ts HUMAN_USER_LIMIT,
 // services/deploymentUserLimit.ts): a source-available deployment has at most
-// 5 people who count, and every way one more starts to count is refused with
+// 100 people who count, and every way one more starts to count is refused with
 // deployment_user_limit_reached (403). The cloud edition is unchanged.
 const test = createApiTest();
 

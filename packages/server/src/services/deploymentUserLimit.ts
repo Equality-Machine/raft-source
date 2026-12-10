@@ -1,5 +1,5 @@
-// The User Limit of Part I §2 of the Raft License (LICENSE): a Deployment of
-// the source-available edition has at most HUMAN_USER_LIMIT (edition.ts) Human
+// The Human User Limit (edition.ts HUMAN_USER_LIMIT): a Deployment of
+// the source-available edition has at most that many Human
 // User Accounts. The cloud edition has no such limit: every function here
 // returns before any query or lock there (humanUserLimit() is null).
 //

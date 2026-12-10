@@ -13,7 +13,7 @@ test("the real edition functions default to this build's RAFT_EDITION", async ()
   assert.equal(real.socialLoginAllowed(), real.socialLoginAllowed(real.RAFT_EDITION));
   assert.equal(real.enterpriseSsoAllowed(), real.enterpriseSsoAllowed(real.RAFT_EDITION));
   assert.equal(real.humanUserLimit("source-available"), real.HUMAN_USER_LIMIT);
-  assert.equal(real.HUMAN_USER_LIMIT, 5);
+  assert.equal(real.HUMAN_USER_LIMIT, 100);
 });
 
 test("each edition function's default is RAFT_EDITION itself, not a literal", () => {

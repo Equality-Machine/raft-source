@@ -22,7 +22,7 @@ import type { Locale } from "../src/i18n/locale";
 
 const MAILTO = "mailto:contact@raft.build";
 const refusal = (code = DEPLOYMENT_USER_LIMIT_REACHED_CODE) => Object.assign(new Error("http"), {
-  response: { status: 403, data: { code, errorCode: code, error: "This Raft Community Edition deployment already has 5 people, the Raft License limit." } },
+  response: { status: 403, data: { code, errorCode: code, error: "This Raft Community Edition deployment already has 100 people, the Raft License limit." } },
 });
 
 const initialAuthState = useAuthStore.getInitialState();
@@ -68,7 +68,7 @@ function renderRegister(locale: Locale, deploymentUserLimitReached: boolean) {
 test("the sign-up page says the deployment is full, and still lets the person sign up", async () => {
   renderRegister("en", true);
   const notice = await screen.findByTestId("register-user-limit-notice");
-  assert.match(notice.textContent ?? "", /already has 5 people, the Raft License limit\. You can still create an account/);
+  assert.match(notice.textContent ?? "", /already has 100 people, the Raft License limit\. You can still create an account/);
   assert.ok(notice.contains(mailLink()));
   const submit = screen.getByRole("button", { name: "Continue" });
   assert.ok(submit.closest("form") !== null, "the sign-up form is still there");
@@ -84,7 +84,7 @@ test("the sign-up page has no notice below the limit, and the notice reads in Ch
 
   renderRegister("zh-cn", true);
   const notice = await screen.findByTestId("register-user-limit-notice");
-  assert.match(notice.textContent ?? "", /Raft 社区版部署已有 5 人/);
+  assert.match(notice.textContent ?? "", /Raft 社区版部署已有 100 人/);
   assert.ok(notice.contains(mailLink()));
 });
 

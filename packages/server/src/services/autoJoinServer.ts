@@ -9,8 +9,8 @@
 // admin removed. Never inside the sign-in's own transaction: that one holds
 // the user's row, which the member insert waits on.
 //
-// The Raft License's User Limit still holds (services/deploymentUserLimit.ts):
-// once the deployment has its 5 people, joining refuses with
+// The Human User Limit still holds (services/deploymentUserLimit.ts): once
+// the deployment has its 100 people, joining refuses with
 // DeploymentUserLimitError. The sign-in stands either way; the person is just
 // not added, and it is tried again at their next sign-in.
 //
@@ -73,7 +73,7 @@ export async function autoJoinServerAfterSignIn(
     return slug;
   } catch (err) {
     if (err instanceof DeploymentUserLimitError) {
-      console.warn(`[auto-join] ${userId} not added to ${slug}: the deployment is at the Raft License user limit`);
+      console.warn(`[auto-join] ${userId} not added to ${slug}: the deployment is at its human user limit`);
     } else {
       console.error(`[auto-join] joining ${slug} failed for ${userId}:`, serializeErrorForLog(err));
     }

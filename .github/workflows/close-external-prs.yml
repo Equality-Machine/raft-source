@@ -1,8 +1,8 @@
 # Raft's public repository is a release mirror and does not accept pull
-# requests (see CONTRIBUTING.md). This workflow closes external pull requests
-# with an explanation. It ships with the source-available snapshot; in the
-# private development repository it never triggers because it only acts on
-# repositories named `raft-source`.
+# requests. This workflow closes external pull requests with an explanation.
+# It ships with the source-available snapshot; in the private development
+# repository it never triggers because it only acts on repositories named
+# `raft-source`.
 name: Close external pull requests
 
 on:
@@ -29,8 +29,8 @@ jobs:
                 "Thanks for your interest in Raft.",
                 "",
                 "This repository is a source-available release mirror and does not accept pull requests at this time,",
-                "so this PR is being closed automatically. See CONTRIBUTING.md for details and SECURITY.md for",
-                "how to report security issues privately.",
+                "so this PR is being closed automatically. Report security issues privately to the deployment admins,",
+                "not in a public issue.",
               ].join("\n"),
             });
             await github.rest.pulls.update({ owner, repo, pull_number: number, state: "closed" });

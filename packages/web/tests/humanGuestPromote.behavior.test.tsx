@@ -164,7 +164,7 @@ test("a promotion refused at the Raft License's user limit says so under the rol
   fireEvent.click(screen.getByRole("button", { name: "Promote to server member" }));
   fireEvent.click(await screen.findByRole("button", { name: "Make member" }));
   const error = await screen.findByTestId("human-role-error");
-  assert.match(error.textContent ?? "", /This Raft Community Edition deployment already has 5 people, the Raft License limit\./);
+  assert.match(error.textContent ?? "", /This Raft Community Edition deployment already has 100 people, the Raft License limit\./);
   const link = screen.getByRole("link", { name: "contact@raft.build" });
   assert.ok(error.contains(link) && link.getAttribute("href") === "mailto:contact@raft.build");
   assert.equal(toasts.length, 0);

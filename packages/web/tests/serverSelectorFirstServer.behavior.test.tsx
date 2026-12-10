@@ -304,7 +304,7 @@ test("creating a server refused at the Raft License's user limit says so with th
 
   const link = await screen.findByRole("link", { name: "contact@raft.build" });
   assert.equal(link.getAttribute("href"), "mailto:contact@raft.build");
-  assert.ok(screen.getByText(/This Raft Community Edition deployment already has 5 people, the Raft License limit\./));
+  assert.ok(screen.getByText(/This Raft Community Edition deployment already has 100 people, the Raft License limit\./));
   assert.ok(screen.queryByText("server sentence") === null, "the localized sentence, not the server's");
   assert.deepEqual(view.selected, []);
 });
