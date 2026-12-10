@@ -199,6 +199,11 @@ const FAILURE_MESSAGE_IDS: Record<string, MessageId> = {
   provider_cancelled: "auth.desktopSignIn.providerCancelled",
   access_denied: "auth.desktopSignIn.accessDenied",
   provider_exchange_failed: "auth.desktopSignIn.providerExchangeFailed",
+  // This fork: the internal Raft's admission of a new account (the server's services/feishuAdmission.ts).
+  feishu_admission_pending: "fork.admission.callback.pending",
+  feishu_admission_rejected: "fork.admission.callback.rejected",
+  feishu_admission_email_taken: "fork.admission.callback.emailTaken",
+  feishu_admission_closed: "fork.admission.callback.closed",
 };
 
 /**

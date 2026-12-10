@@ -22,6 +22,8 @@ import { useSecondFactorSignInPending } from "./secondFactorSignIn";
 import { EMAIL_AUTOCOMPLETE_WITH_PASSKEYS, usePasskeySignIn } from "./usePasskeySignIn";
 import { signInFailureTraceId } from "./signInFailure";
 import { desktopPasskeySignInShown, runDesktopPasskeySignIn } from "../../utils/desktopPasskeySignIn";
+import { useRaftInternal } from "../../store/raftInternal";
+import { RaftCommunityEditionNotice } from "../ui/RaftCommunityEditionNotice";
 
 export interface AccountLinkSignIn {
   terminal: "expired" | "conflict" | null;
@@ -71,6 +73,7 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
   const login = useAuthStore((s) => s.login);
   const loading = useAuthStore((s) => s.loading);
   const { enabledProviders, loading: providersLoading, expectedCount: expectedProviderCount, ssoOffered, passwordSignIn } = useAuthProviders();
+  const raftInternal = useRaftInternal(); // This fork
   // Where Feishu is the deployment's only way in (selfhost/README.md), the page is its button alone: no email form,
   // reset, sign-up or passkey. An account-link sign-in keeps its own form.
   const passwordShown = !!accountLink || passwordSignIn;
@@ -321,6 +324,8 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
           </TextSans>
         )}
 
+        {/* This fork: the internal Raft has no raft.build terms to agree to; the License's notice instead. */}
+        {raftInternal ? <RaftCommunityEditionNotice className="mt-6 text-center" /> : (
         <TextSans size="caption" className="mt-6 text-center">
           {formatMessage(
             { id: "pages.login.legalAgreement" },
@@ -350,6 +355,7 @@ function LoginPageForm({ onSwitchToRegister, onForgotPassword, accountLink, purp
             },
           )}
         </TextSans>
+        )}
       </div>
     </AuthPageFrame>
   );

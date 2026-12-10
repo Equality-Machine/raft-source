@@ -26,6 +26,11 @@ import { MemberActionsContext } from "./memberActionsContext";
 import { useMemberActions } from "./useMemberActions";
 import { usePinnedHeadRailInset } from "../../hooks/usePinnedHeadRailInset";
 import { InviteHumanDialog } from "../../components/member/DeferredInviteHumanDialog";
+import { lazyDialog } from "../../boot/deferredUi";
+import { useRaftInternal } from "../../store/raftInternal";
+
+// This fork: the internal Raft's "Add members" (Feishu sign-in requests), loaded when it opens.
+const FeishuAdmissionsDialog = lazyDialog(() => import("../../components/settings/FeishuAdmissionsDialog").then((module) => ({ default: module.FeishuAdmissionsDialog })));
 import PanelHeader from "../../components/ui/PanelHeader";
 import { useMobileBack } from "../../hooks/useAppNavigate";
 import { usePagePerformance } from "../../observability/usePagePerformance";
@@ -232,6 +237,9 @@ export function MembersPage() {
   });
 
   const [showInvite, setShowInvite] = useState(false);
+  // This fork: on the internal Raft people join by an admin's approval of their Feishu sign-in.
+  const raftInternal = useRaftInternal();
+  const inviteLabel = formatMessage({ id: raftInternal ? "fork.admission.menuItem" : "layout.sidebar.inviteHuman" });
   const openInvite = useCallback(() => setShowInvite(true), []);
   const closeInvite = useCallback(() => setShowInvite(false), []);
   const scopeLabel = formatMessage({ id: "members.page.filterLabel" });
@@ -508,7 +516,7 @@ export function MembersPage() {
                     {canInvite ? (
                       <DropdownMenuItem onClick={openInvite} data-testid="members-more-invite-human">
                         <UserPlus />
-                        {formatMessage({ id: "layout.sidebar.inviteHuman" })}
+                        {inviteLabel /* This fork */}
                       </DropdownMenuItem>
                     ) : null}
                   </>
@@ -541,7 +549,7 @@ export function MembersPage() {
                     onClick={openInvite}
                     data-testid="members-invite-human"
                   >
-                    {formatMessage({ id: "layout.sidebar.inviteHuman" })}
+                    {inviteLabel /* This fork */}
                   </FitToolbarButton>
                 ) : null}
               </FitToolbarGroup>
@@ -561,7 +569,10 @@ export function MembersPage() {
             the DOM) is drawn over the sticky toolbar (raft-design lists.md: no row shows through). */}
         <div className="isolate" data-testid="members-body" aria-busy={phoneLoading || undefined}>{renderBody()}</div>
       </ScrollArea>
-      {showInvite ? <InviteHumanDialog onClose={closeInvite} surface="members_page" /> : null}
+      {/* This fork: "Add members" on the internal Raft. */}
+      {showInvite ? (raftInternal
+        ? <FeishuAdmissionsDialog onClose={closeInvite} />
+        : <InviteHumanDialog onClose={closeInvite} surface="members_page" />) : null}
       <MembersAddAgentDialogs step={addAgent} onStep={setAddAgent} />
       {memberDialogs}
     </div>

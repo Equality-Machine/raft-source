@@ -875,7 +875,8 @@ export function AppShell() {
   const [publicViewDismissed, setPublicViewDismissed] = useState(false);
   const [externalInviteLandingDismissed, setExternalInviteLandingDismissed] = useState(false);
   // This fork: the internal Raft has one Server (store/raftInternal.ts): no server picker, no
-  // external invite or connect request pages (the server doesn't answer them either).
+  // external invite or connect request pages (the server doesn't answer them either). Nor an
+  // app sign-in handoff (/api/auth/app-login is not mounted) or password-reset page (Feishu only).
   const raftInternal = useRaftInternal();
   // The canonical Artifact link (`/artifacts/<id>`, `/v/<n>`) whose public
   // page gave way to sign-in: not public (its one 404), or Sign In chosen.
@@ -887,7 +888,7 @@ export function AppShell() {
   const [inviteToken, setInviteToken] = useState<string | null>(urlParamsRef.inviteToken);
   const urlParams = useMemo(() => ({ ...urlParamsRef, inviteToken }), [urlParamsRef, inviteToken]);
 
-  const appLoginHandoff = !!matchPath("/login/app", location.pathname);
+  const appLoginHandoff = !raftInternal && !!matchPath("/login/app", location.pathname);
   const secondFactorPending = useSecondFactorSignInPending();
   const desktopConsentPending = useDesktopSocialConsentPending();
   // Raft Desktop: once a signed-in account has a passkey, its sign-in page offers one (design D8).
@@ -1262,7 +1263,7 @@ export function AppShell() {
 
   if (urlParams.authCallback === "social" || urlParams.authCallback === "sso") {
     content = urlParams.authCallback === "sso" ? <Landing><SsoAuthCallbackPage /></Landing> : <Landing><SocialAuthCallbackPage /></Landing>;
-  } else if (urlParams.appStepUp) { // Before any sign-in state: the request names the account, only its passkey answers.
+  } else if (urlParams.appStepUp && !raftInternal) { // Before any sign-in state: the request names the account, only its passkey answers. (This fork: no app sign-in on the internal Raft.)
     content = <Landing><AppStepUpPage /></Landing>;
   } else if (authBootstrapView === "restoring" && offlineUser) {
     // Offline with the last session on the device: its workspace, marked
@@ -1277,7 +1278,7 @@ export function AppShell() {
     content = <ArtifactLinkLoading />;
   } else if (authBootstrapView === "loading" || authBootstrapView === "restoring") {
     content = <AuthBootstrapStatus view={authBootstrapView} />;
-  } else if (urlParams.resetToken) {
+  } else if (urlParams.resetToken && !raftInternal) {
     // A reset link must work even when a session is already active (e.g. an
     // OAuth-created account setting its first password is, by definition, logged
     // in). The page only calls resetPassword(token, …), which resets the TOKEN's

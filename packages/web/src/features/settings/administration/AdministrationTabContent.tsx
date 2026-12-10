@@ -11,15 +11,23 @@ import { ContextViewGrantsSection } from "./ContextViewGrantsSection";
 import { ServerSsoSection } from "../sso/ServerSsoSection";
 import { WorkspaceProductAnalyticsSection } from "../../../components/settings/UsageDataSettings";
 import { ServerDataPrivacySection } from "./ServerDataPrivacySection";
+import { FeishuAdmissionsSection } from "./FeishuAdmissionsSection";
+import { useRaftInternal } from "../../../store/raftInternal";
 
 export function AdministrationTabContent() {
   const { capabilities } = useServerPermissions();
+  const raftInternal = useRaftInternal();
   return (
     <>
       {capabilities.changeMemberRoles && <AdminsSection />}
       {capabilities.changeChannelVisibility && <SystemChannelsSection />}
-      <InvitesSection />
-      <JoinLinksSection />
+      {/* This fork: on the internal Raft people join by an admin's approval of their Feishu sign-in, not by invites or links. */}
+      {raftInternal ? <FeishuAdmissionsSection /> : (
+        <>
+          <InvitesSection />
+          <JoinLinksSection />
+        </>
+      )}
       {capabilities.editServerSettings && <PreJoinAgreementSection />}
       {capabilities.editServerSettings && <ServerSsoSection />}
       <OnboardingAgentSection />

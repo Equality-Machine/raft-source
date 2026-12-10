@@ -14,6 +14,10 @@ import { requestHostedOnboardingServerSwitch } from "../../embed/hostBridge";
 import { getServerViewsBridge, switchOrNavigateServer } from "../../host/serverViews";
 import { navigateToServerInPlace } from "../../navigation/serverSwitch";
 import { InviteHumanDialog } from "../member/DeferredInviteHumanDialog";
+import { lazyDialog } from "../../boot/deferredUi";
+
+// This fork: the internal Raft's "Add members" (Feishu sign-in requests), loaded when it opens.
+const FeishuAdmissionsDialog = lazyDialog(() => import("../settings/FeishuAdmissionsDialog").then((module) => ({ default: module.FeishuAdmissionsDialog })));
 
 export interface ServerSwitcher {
   /** The server the person is in. */
@@ -34,6 +38,8 @@ export interface ServerSwitcher {
   switchOrCreate: () => void;
   canInviteHuman: boolean;
   inviteHuman: () => void;
+  /** The invite action's label: "Add members" on the internal Raft (This fork). */
+  inviteHumanLabel: string;
   /** The dialogs the actions open. Render them beside the popup, not in it:
    *  they outlive the list, which closes as soon as one of them opens. */
   dialogs: ReactNode;
@@ -60,7 +66,7 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
   const { capabilities } = useServerPermissions();
   const hostedSwitchTimeoutRef = useRef<ReturnType<typeof setClockTimeout> | null>(null);
   // This fork: no Join Community (the community module is gone), and no Switch or Create Server
-  // in the internal Raft.
+  // in the internal Raft, whose "Invite human" is "Add members" (Feishu sign-in requests).
   const raftInternal = useRaftInternal();
 
   useEffect(() => () => {
@@ -130,7 +136,10 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
   }, [onClose]);
   const closeInviteDialog = useCallback(() => setShowInviteHuman(false), []);
 
-  const dialogs = showInviteHuman ? <InviteHumanDialog onClose={closeInviteDialog} surface="server_menu" /> : null;
+  // This fork: on the internal Raft people join by an admin's approval of their Feishu sign-in.
+  const dialogs = showInviteHuman ? (raftInternal
+    ? <FeishuAdmissionsDialog onClose={closeInviteDialog} />
+    : <InviteHumanDialog onClose={closeInviteDialog} surface="server_menu" />) : null;
 
   return {
     current,
@@ -144,6 +153,7 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
     switchOrCreate,
     canInviteHuman: capabilities.inviteMembers,
     inviteHuman,
+    inviteHumanLabel: intl.formatMessage({ id: raftInternal ? "fork.admission.menuItem" : "layout.sidebar.inviteHuman" }),
     dialogs,
   };
 }

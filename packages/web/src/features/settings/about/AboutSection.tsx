@@ -9,6 +9,8 @@ import { useIntl } from "react-intl";
 import { WEB_APP_VERSION } from "../../../utils/webAppVersion";
 import SectionHeader from "../../../components/ui/SectionHeader";
 import SurfaceListItem from "../../../components/ui/SurfaceListItem";
+import { useRaftInternal } from "../../../store/raftInternal";
+import { RaftCommunityEditionNotice } from "../../../components/ui/RaftCommunityEditionNotice";
 
 /** The server and web's public source: a snapshot per release of this repository. */
 const RAFT_SOURCE_URL = "https://github.com/botiverse/raft-source";
@@ -28,6 +30,7 @@ export function AboutSection({
 } = {}) {
   const { formatMessage } = useIntl();
   const currentServer = useServerStore((s) => s.current);
+  const raftInternal = useRaftInternal(); // This fork
 
   return (
     <div className="stack-y-6">
@@ -49,6 +52,8 @@ export function AboutSection({
             </TextLink>
             <span className="font-mono text-mono-meta">{RAFT_SOURCE_LICENSE}</span>
           </div>
+          {/* This fork: the Raft License's notice (Part I §6) on the internal Raft. */}
+          {raftInternal ? <RaftCommunityEditionNotice className="text-foreground-muted" /> : null}
         </SurfaceListItem>
       </section>
 

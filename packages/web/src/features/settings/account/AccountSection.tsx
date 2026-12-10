@@ -39,6 +39,7 @@ import { DataPrivacySection } from "./DataExportSection";
 import { PasswordDisconnectNotice } from "../../../components/auth/DisconnectPreview";
 import { useDisconnectPreview } from "../../../components/auth/useDisconnectPreview";
 import { fetchSignedInDisconnectPreview } from "../../../components/auth/disconnectPreviewApi";
+import { useRaftInternal } from "../../../store/raftInternal";
 
 // Exported for the sub-batch-A i18n DOM smoke test: renders the Account section
 // in isolation.
@@ -53,7 +54,12 @@ export function AccountSection({
   const user = useAuthStore((s) => s.user);
   const updateProfile = useAuthStore((s) => s.updateProfile);
   const uploadAvatar = useAuthStore((s) => s.uploadAvatar);
-  const { providers } = useAuthProviders();
+  const { providers, passwordSignIn } = useAuthProviders();
+  // This fork: the internal Raft signs in with Feishu only, so an account without a password is not
+  // offered what needs one or a password email (set a password, passkeys, two-step verification);
+  // the server refuses those emails (password_sign_in_off). Connected accounts (disconnecting
+  // Feishu, connecting it to an existing account) only while PASSWORD_LOGIN=on, for an admin.
+  const raftInternal = useRaftInternal();
   const signOutHeadingRef = useRef<HTMLDivElement | null>(null);
 
   const [displayName, setDisplayName] = useState(user?.displayName || "");
@@ -426,6 +432,8 @@ export function AccountSection({
         {/* Password credential: settings rows under the profile card (DS Forms › A
             setting's row; cindyz, #proj-raft-ui:#220). Change password is a row that
             opens its form in a row of its own right under it. */}
+        {/* This fork: on the internal Raft only someone who has a password can change it here. */}
+        {raftInternal && passwordConfigured !== true ? null : (
         <ListRowGroup id="password" className="@container mt-3" data-testid="account-password-rows">
           {passwordChangeIntent && passwordConfigured === null ? (
             <ListRow variant="plain" interactive={false}>
@@ -573,9 +581,11 @@ export function AccountSection({
             </ListRow>
           )}
         </ListRowGroup>
+        )}
       </div>
 
-      {visibleProviders.length > 0 && (
+      {/* This fork: on the internal Raft, Connected accounts only while PASSWORD_LOGIN=on. */}
+      {visibleProviders.length > 0 && !(raftInternal && !passwordSignIn) && (
         // Connected accounts: a section of their own, one row per provider.
         <div className="mb-6" data-testid="account-connected-accounts">
           <SectionHeader
@@ -646,8 +656,14 @@ export function AccountSection({
 
       {/* Passkeys and Two-step verification (#triage:#135, design D2): after
           the Account card and before Session, so Sign Out stays last. */}
-      <PasskeysSection passwordConfigured={passwordConfigured} />
-      <TwoStepVerificationSection passwordConfigured={passwordConfigured} />
+      {/* This fork: both are set up with a password the internal Raft's Feishu accounts don't have;
+          an account from before the switch that has one keeps them. */}
+      {raftInternal && passwordConfigured !== true ? null : (
+        <>
+          <PasskeysSection passwordConfigured={passwordConfigured} />
+          <TwoStepVerificationSection passwordConfigured={passwordConfigured} />
+        </>
+      )}
 
       {/* Signed-in devices: the person's own sign-ins, after the ways they
           sign in and before the Apps, with Sign out for each other one. */}

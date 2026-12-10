@@ -25,6 +25,7 @@ import type { MySession, MySessionCascade, MySessionList, MySessionRevokeReason 
 import { SignedInDeviceRow } from "./SignedInDeviceRow";
 import { SignOutDeviceDialog } from "./SignOutDeviceDialog";
 import { signedInDeviceLabel } from "./signedInDeviceLabel";
+import { useRaftInternal } from "../../../store/raftInternal";
 
 type Target = { scope: "one"; session: MySession } | { scope: "others" };
 
@@ -60,6 +61,7 @@ export function SignedInDevicesSection({ passwordConfigured }: { passwordConfigu
   const { formatMessage, locale } = useIntl();
   const { formatCompactDate } = useTimeFormatter();
   const nav = useAppNavigate();
+  const raftInternal = useRaftInternal(); // This fork
   // list undefined: loading; null: the server has no such list (404). One state, so an answer sets it once.
   const [load, setLoad] = useState<{ list: MySessionList | null | undefined; loadFailed: boolean }>({ list: undefined, loadFailed: false });
   const { list, loadFailed } = load;
@@ -140,7 +142,8 @@ export function SignedInDevicesSection({ passwordConfigured }: { passwordConfigu
     // (a first password without one) and, with a password, sign_out with it alone. Not for the leftovers.
     const password = passwordConfigured !== false;
     let lostDevice: LostDeviceStepUp | undefined;
-    if (reason === "lost_device" && (target.scope === "one" || othersListed)) {
+    // This fork: not on the internal Raft, whose server sends no password email (Feishu sign-in only).
+    if (reason === "lost_device" && !raftInternal && (target.scope === "one" || othersListed)) {
       lostDevice = { signOut: password ? (target.scope === "one" ? "one" : "others") : null, password };
     }
     if (target.scope === "one") {
@@ -156,7 +159,7 @@ export function SignedInDevicesSection({ passwordConfigured }: { passwordConfigu
         ? formatMessage({ id: "settings.account.signedInDevices.signedOutAllLost" })
         : formatMessage({ id: "settings.account.signedInDevices.signedOutAll" }, { count: revoked }), cascade);
     }
-  }, [announce, formatMessage, list, passwordConfigured, target, withProof]);
+  }, [announce, formatMessage, list, passwordConfigured, raftInternal, target, withProof]);
 
   const commit = useCallback(async (reason: MySessionRevokeReason) => {
     if (!target) return;
