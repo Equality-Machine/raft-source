@@ -161,8 +161,7 @@ export default function ServerSwitcherMenu({
     hostedSwitchPending,
     hostedSwitchError,
     selectServer: handleSelectServer,
-    joinOptions,
-    joinCommunity,
+    canSwitchOrCreate,
     switchOrCreate,
     canInviteHuman,
     inviteHuman,
@@ -217,27 +216,19 @@ export default function ServerSwitcherMenu({
         </DndContext>
       </ScrollArea>
 
-      <ContextMenuDivider />
+      {/* This fork: no Join Community; Switch or Create Server only outside the internal Raft
+          (useServerSwitcher), and no divider over an empty footer. */}
+      {canSwitchOrCreate || canInviteHuman ? <ContextMenuDivider /> : null}
 
-      {/* Community actions sit above Switch or Create Server. */}
-      {joinOptions.map((option) => (
+      {canSwitchOrCreate ? (
         <button
-          key={option.slug}
-          onClick={() => joinCommunity(option.slug)}
+          onClick={switchOrCreate}
           className={SWITCHER_ACTION_CLASS}
         >
           <Plus size={16} />
-          <span className="min-w-0 flex-1 text-left">{option.label}</span>
+          <span className="min-w-0 flex-1 text-left">{intl.formatMessage({ id: "ui.serverSwitcher.switchOrCreate" })}</span>
         </button>
-      ))}
-
-      <button
-        onClick={switchOrCreate}
-        className={SWITCHER_ACTION_CLASS}
-      >
-        <Plus size={16} />
-        <span className="min-w-0 flex-1 text-left">{intl.formatMessage({ id: "ui.serverSwitcher.switchOrCreate" })}</span>
-      </button>
+      ) : null}
 
       {/* Invite Human sits right under Switch or Create Server
           (useServerSwitcher). */}

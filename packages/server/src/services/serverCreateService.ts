@@ -1,7 +1,15 @@
 import { SERVER_NAME_MAX_LENGTH, validateNewServerSlug } from "@botiverse/raft-shared";
+import { isRaftInternal } from "../config/raftInternal";
+import { RefusalError } from "../lib/refusal";
 import { ensureHostedCindy } from "./hostedCindyService";
 import { enforceServerCreateRate } from "./serverCreateLimits";
 import { createServer } from "./serverService";
+
+/** This fork: creating a Server under RAFT_INTERNAL (createServerAsOwner). */
+export const SERVER_CREATE_OFF_REFUSAL = {
+  code: "server_create_off",
+  error: "This Raft has one server and no new ones can be created. Ask an admin to add you to it.",
+} as const;
 
 /** The request is not a server that can be created: the status and message POST /api/servers answers with. */
 export class ServerCreateInputError extends Error {
@@ -19,6 +27,10 @@ export class ServerCreateInputError extends Error {
  * Cindy follows it, best effort.
  */
 export async function createServerAsOwner(body: unknown, ownerUserId: string): Promise<Awaited<ReturnType<typeof createServer>>> {
+  // This fork: the internal Raft has exactly one Server (config/raftInternal.ts). Refused before
+  // anything is read, so POST /api/servers and both "create a server and connect it" routes
+  // (channels.ts, externalInvites.ts) create nothing.
+  if (isRaftInternal()) throw new RefusalError(403, SERVER_CREATE_OFF_REFUSAL);
   const { name, slug } = (body ?? {}) as { name?: unknown; slug?: unknown };
   const trimmedName = typeof name === "string" ? name.trim() : "";
   if (!trimmedName || !slug) throw new ServerCreateInputError(400, "Name and slug are required");

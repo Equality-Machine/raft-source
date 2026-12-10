@@ -14,7 +14,7 @@ import { startRwRecovery } from "./store/rwStaleCounts";
 import { clearAllLastCounts } from "./store/lastCounts";
 import { forgetDrafts } from "./store/draftStorage";
 import { localTableSession } from "./store/localTables/storeWriters";
-import type { CommunityServerSlug, Server } from "./store/serverStore";
+import type { Server } from "./store/serverStore";
 import { useAgentStore } from "./store/agentStore";
 import { useMachineStore } from "./store/machineStore";
 import { purgeStoredMachineKeys } from "./store/machineKeyStorage";
@@ -70,15 +70,10 @@ import {
 } from "./utils/serverSelectionRequest";
 import { isChangePasswordIntentPath, serverEntryPath } from "./utils/changePasswordNavigation";
 import { NavigationDepthTracker, useAppNavigate, useHasInAppPageBehind } from "./hooks/useAppNavigate";
-import { useJoinCommunityFlow } from "./hooks/useJoinCommunityFlow";
 import { passwordSignInOffered } from "./hooks/useAuthProviders";
+import { useRaftInternal } from "./store/raftInternal";
 import { bootRequestsServerListEarly, isAuthHandoffPage, opensServerFrame } from "./boot/serverFrame";
 import { ArtifactLinkLoading, backPastArtifactFrame, artifactPermalinkTargetOf, artifactShortAddressOf, loadArtifactPermalink, loadPublicArtifactPage } from "./apps/artifacts";
-import {
-  CHINESE_COMMUNITY_SERVER_SLUG,
-  CHINESE_COMMUNITY_PAGE_PATH,
-  DEFAULT_COMMUNITY_SERVER_SLUG,
-} from "./utils/communityServers";
 import {
   SLOCKDEV_EMAIL,
   SLOCKDEV_PASSWORD,
@@ -109,7 +104,6 @@ import { OfflineServerLayout } from "./components/layout/OfflineServerLayout";
 import { AuthBootstrapStatus, Landing } from "./components/auth/AuthBootstrapStatus";
 import {
   MobileDownloadChooserPage,
-  ChineseCommunityPage,
   DeviceLoginPage, DeviceLoginRevokePage,
   SecondFactorRecoveryLinkPage,
   AppLoginPage, AppStepUpPage,
@@ -142,7 +136,6 @@ import {
   getServerViewsBridge,
   notifyRootServerSignedOut,
   resolveViewOwnServer,
-  shouldActivateServerView,
   switchOrNavigateServer,
 } from "./host/serverViews";
 import { isNativeOnboardingPath, readNativeOnboardingGeneration } from "./embed/nativeOnboarding";
@@ -196,11 +189,6 @@ function getUrlParams() {
 const deploymentEnv = import.meta.env?.VITE_DEPLOYMENT_ENV;
 const isSlockdev = isSlockdevEnvironment(deploymentEnv);
 const environmentLabelMessageId = getEnvironmentLabelMessageId(deploymentEnv);
-
-function routeCommunitySlug(value: string | undefined): CommunityServerSlug | null {
-  if (value === DEFAULT_COMMUNITY_SERVER_SLUG || value === CHINESE_COMMUNITY_SERVER_SLUG) return value;
-  return null;
-}
 
 export { requestServerSelection };
 
@@ -561,20 +549,7 @@ export function ServerResolver() {
       threadLoungeTitle,
     );
   });
-  const missingCommunitySlug = routeCommunitySlug(server ? undefined : serverSlug);
-  const directCommunityRouteIntentRef = useRef<CommunityServerSlug | null>(null);
-  const communityAutoJoinAttemptedRef = useRef<string | null>(null);
-  const communityJoinFlow = useJoinCommunityFlow({
-    onJoined: (joinedServer) => {
-      if (!shouldActivateServerView(joinedServer.id, useServerStore.getState().current?.id ?? null)) {
-        setCurrent(joinedServer);
-      }
-    },
-    onError: (error, slug, message) => {
-      communityAutoJoinAttemptedRef.current = null;
-      console.error(`[Community] Failed to join ${slug} from direct route: ${message}`, error);
-    },
-  });
+  // This fork: no community server, so /s/community no longer joins it (the module is gone).
   const [showServerSelector, setShowServerSelector] = useState(false);
   useServerResolverDocumentTitle({
     pathname: location.pathname,
@@ -589,40 +564,10 @@ export function ServerResolver() {
   useEffect(() => {
     if (loading || server) return;
     if (consumeServerSelectionRequest()) {
-      directCommunityRouteIntentRef.current = null;
       setShowServerSelector(true);
       navigate("/", { replace: true });
-      return;
     }
-    if (missingCommunitySlug === CHINESE_COMMUNITY_SERVER_SLUG) {
-      directCommunityRouteIntentRef.current = null;
-      navigate(`${CHINESE_COMMUNITY_PAGE_PATH}?from=direct-community-route`, { replace: true });
-      return;
-    }
-    if (missingCommunitySlug) {
-      directCommunityRouteIntentRef.current = missingCommunitySlug;
-    } else {
-      directCommunityRouteIntentRef.current = null;
-    }
-  }, [loading, missingCommunitySlug, navigate, server]);
-
-  useEffect(() => {
-    if (loading || server || !missingCommunitySlug) return;
-    if (directCommunityRouteIntentRef.current !== missingCommunitySlug) return;
-    if (communityAutoJoinAttemptedRef.current === missingCommunitySlug) return;
-    communityAutoJoinAttemptedRef.current = missingCommunitySlug;
-    void communityJoinFlow.joinCommunity(missingCommunitySlug).then((outcome) => {
-      if (outcome.status === "error") {
-        communityAutoJoinAttemptedRef.current = null;
-      }
-    });
-  }, [communityJoinFlow, loading, missingCommunitySlug, server]);
-
-  useEffect(() => {
-    if (server && directCommunityRouteIntentRef.current === server.slug) {
-      directCommunityRouteIntentRef.current = null;
-    }
-  }, [server]);
+  }, [loading, navigate, server]);
 
   useServerResolverSync({
     loading,
@@ -651,13 +596,6 @@ export function ServerResolver() {
   }
 
   if (!server) {
-    if (missingCommunitySlug && communityJoinFlow.joiningCommunitySlug === missingCommunitySlug) {
-      return (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-layer-sidebar font-display safe-top">
-          <div className="text-headline text-foreground-muted">{formatMessage({ id: "pages.app.joiningCommunity" })}</div>
-        </div>
-      );
-    }
     // Someone who owns NO servers has not been denied anything — they simply have not
     // made one yet. Sending them to "server not found" and then bouncing them to the
     // create-server screen showed an error for something they never did wrong, and made
@@ -670,12 +608,7 @@ export function ServerResolver() {
         </Suspense>
       );
     }
-    return (
-      <>
-        <ServerAccessDeniedPage />
-        {communityJoinFlow.agreementDialog}
-      </>
-    );
+    return <ServerAccessDeniedPage />;
   }
 
   const pinnedViewServerId = getPinnedServerViewId();
@@ -941,6 +874,9 @@ export function AppShell() {
   const [authView, setAuthView] = useState<AuthView>(() => initialAuthView(location.pathname));
   const [publicViewDismissed, setPublicViewDismissed] = useState(false);
   const [externalInviteLandingDismissed, setExternalInviteLandingDismissed] = useState(false);
+  // This fork: the internal Raft has one Server (store/raftInternal.ts): no server picker, no
+  // external invite or connect request pages (the server doesn't answer them either).
+  const raftInternal = useRaftInternal();
   // The canonical Artifact link (`/artifacts/<id>`, `/v/<n>`) whose public
   // page gave way to sign-in: not public (its one 404), or Sign In chosen.
   const [publicArtifactDismissedFor, setPublicArtifactDismissedFor] = useState<string | null>(null);
@@ -1411,7 +1347,7 @@ export function AppShell() {
           <OpenInAppOffers slot="bottom" />
         </div>
       );
-    } else if (externalInviteToken && !externalInviteLandingDismissed) {
+    } else if (externalInviteToken && !externalInviteLandingDismissed && !raftInternal) {
       content = <Landing><ExternalInviteLandingPage token={externalInviteToken} onChoose={leaveExternalInviteLanding} /></Landing>;
     } else if (authView === "register" && passwordSignInOffered()) {
       // Where Feishu is the only way in, sign-up and reset are the sign-in page (its Feishu button makes the account).
@@ -1479,11 +1415,11 @@ export function AppShell() {
         <Route path="/login-with-slock-human/setup" element={<Landing><HumanLoginSetupPage /></Landing>} />
         <Route path="/login/device" element={<Landing><DeviceLoginPage /></Landing>} />
         <Route path={INTEGRATION_INVITE_ROUTE} element={<Landing><IntegrationInvitePage /></Landing>} />
-        <Route path={EXTERNAL_INVITE_ROUTE} element={<Landing><ExternalInvitePage /></Landing>} />
-        <Route path={SERVER_CONNECT_REQUEST_ROUTE} element={<Landing><ServerConnectRequestPage /></Landing>} />
+        {raftInternal ? null : <Route path={EXTERNAL_INVITE_ROUTE} element={<Landing><ExternalInvitePage /></Landing>} />}
+        {raftInternal ? null : <Route path={SERVER_CONNECT_REQUEST_ROUTE} element={<Landing><ServerConnectRequestPage /></Landing>} />}
         <Route path="/connections/callback" element={<Landing><AgentConnectionCallbackPage /></Landing>} />
         {/* This fork: no AppSumo redemption and no app upgrade link (/servers/:serverId/upgrade): no plans to buy. */}
-        <Route path="/servers" element={<ServerSelectionPage />} />
+        {raftInternal ? null : <Route path="/servers" element={<ServerSelectionPage />} />}
         <Route path="/s/:serverSlug/*" element={<ServerResolver />} />
         <Route path="/artifacts/:artifactId" element={<ArtifactPermalinkRoute />} />
         <Route path="/artifacts/:artifactId/v/:version" element={<ArtifactPermalinkRoute />} />
@@ -1551,7 +1487,6 @@ function App() {
             Place them before the catch-all, which would otherwise swallow them
             into AppShell. */}
         <Route path="/download" element={<Landing><MobileDownloadChooserPage /></Landing>} />
-        <Route path={CHINESE_COMMUNITY_PAGE_PATH} element={<Landing><ChineseCommunityPage /></Landing>} />
         {/* A scheduled account deletion refuses every API: its page stands in for
             the whole shell, so nothing in the shell keeps asking. */}
         <Route path="/*" element={<AccountDeletionGate><AppShell /></AccountDeletionGate>} />

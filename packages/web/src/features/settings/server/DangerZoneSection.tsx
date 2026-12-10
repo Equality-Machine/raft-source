@@ -4,6 +4,7 @@ import { useServerStore } from "../../../store/serverStore";
 import { useAuthStore } from "../../../store/authStore";
 import { requestServerSelection } from "../../../utils/serverSelectionRequest";
 import { useServerPermissions } from "../../../hooks/useServerPermissions";
+import { useRaftInternal } from "../../../store/raftInternal";
 import ConfirmDialog from "../../../components/ConfirmDialog";
 import { useIntl } from "react-intl";
 import SectionHeader from "../../../components/ui/SectionHeader";
@@ -34,8 +35,10 @@ export function DangerZoneSection() {
   const handleOpenLeave = useCallback(() => setShowLeaveConfirm(true), []);
   const handleCloseLeave = useCallback(() => setShowLeaveConfirm(false), []);
   const handleOpenDelete = useCallback(() => setShowDeleteConfirm(true), []);
+  // This fork: the internal Raft's one Server is neither deleted nor left (the server refuses both).
+  const raftInternal = useRaftInternal();
 
-  if (!server) return null;
+  if (!server || raftInternal) return null;
   const canLeave = role === "admin" || role === "member" || role === "guest";
 
   return (

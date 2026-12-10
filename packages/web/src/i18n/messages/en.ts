@@ -1121,6 +1121,9 @@ export const en = {
   "pages.serverSelector.cancel": "Cancel",
   "pages.serverSelector.chooseServerTitle": "Choose server",
   "pages.serverSelector.logOut": "Sign out",
+  // This fork: the internal Raft's picker with no server to be in (ServerSelector).
+  "pages.serverSelector.internalNoServerTitle": "You're not in a server yet",
+  "pages.serverSelector.internalNoServerBody": "Ask an admin to add you, then sign in again.",
   "pages.serverSelector.switchFailed": "Could not switch servers. Please try again.",
   "pages.login.or": "or",
   "pages.login.title": "Sign in",

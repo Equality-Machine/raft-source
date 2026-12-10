@@ -2,37 +2,29 @@ import { useCallback, useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { useNavigate } from "react-router-dom";
-import { BookOpenText, Download, Keyboard, UsersRound } from "lucide-react";
+import { BookOpenText, Download, Keyboard } from "lucide-react";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuShortcut,
-  Spinner,
   Status,
 } from "@botiverse/raft-ui";
 import { FeedbackIcon } from "@botiverse/ricons";
 import { useServerStore } from "../../store/serverStore";
 import type { Server } from "../../store/serverStore";
-import { switchOrNavigateServer } from "../../host/serverViews";
 import LeavingRaftMark from "../ui/LeavingRaftMark";
-import { useJoinCommunityFlow } from "../../hooks/useJoinCommunityFlow";
-import {
-  CHINESE_COMMUNITY_PAGE_PATH,
-  DEFAULT_COMMUNITY_SERVER_SLUG,
-  shouldShowChineseCommunityEntry,
-} from "../../utils/communityServers";
 import { useShortcutBinding } from "../../features/shortcuts/useShortcutBinding";
 import { useShortcutHelpStore } from "../../features/keyboard-shortcuts/shortcutHelpStore";
 
 /**
  * The rail's Help & resources menu (LeftRail): documentation, keyboard
- * shortcuts, getting the app, feedback and the community. raft-ui's
+ * shortcuts, getting the app and feedback (this fork: no community entry; the
+ * community module is gone). raft-ui's
  * DropdownMenu content: LeftRail owns the menu root and its trigger, and this
  * (loaded once the menu first opens) is what it shows.
  */
 export function HelpMenu({
-  servers,
   serverSlugOverride,
   side = "right",
   onClose,
@@ -42,6 +34,7 @@ export function HelpMenu({
   onOpenMobileApp,
   keyboardShortcuts = false,
 }: {
+  /** This fork: unused since the community entry went; kept so the callers stay as upstream's. */
   servers: Server[];
   serverSlugOverride?: string;
   /** Where the menu opens from its trigger: beside the rail, or under the top bar. */
@@ -54,7 +47,7 @@ export function HelpMenu({
   /** Offer Keyboard Shortcuts: only where the panel can open (a server page's MainLayout). */
   keyboardShortcuts?: boolean;
 }) {
-  const { formatMessage, locale } = useIntl();
+  const { formatMessage } = useIntl();
   const helpShortcut = useShortcutBinding("open-help");
   const navigate = useNavigate();
   const storedServerSlug = useServerStore((state) => state.current?.slug ?? null);
@@ -63,20 +56,6 @@ export function HelpMenu({
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
-
-  const communityJoinFlow = useJoinCommunityFlow({
-    onJoined: () => {
-      onCloseRef.current();
-    },
-    onError: (_error, _slug, message) => {
-      onCloseRef.current();
-      // Surfacing via alert matches the existing ServerSwitcherMenu join flow
-      // until the app has one shared toast surface for low-frequency failures.
-      // eslint-disable-next-line no-alert
-      alert(message);
-    },
-  });
-  const showChineseCommunityEntry = shouldShowChineseCommunityEntry(locale);
 
   const openDocumentation = useCallback(() => {
     onCloseRef.current();
@@ -111,30 +90,6 @@ export function HelpMenu({
     onCloseRef.current();
     useShortcutHelpStore.getState().openWithFocus();
   }, []);
-
-  const { joinCommunity } = communityJoinFlow;
-  const openCommunity = useCallback(async () => {
-    if (showChineseCommunityEntry) {
-      onCloseRef.current();
-      navigate(`${CHINESE_COMMUNITY_PAGE_PATH}?from=help-menu`);
-      return;
-    }
-    const joinedDefault = servers.find((candidate) => candidate.slug === DEFAULT_COMMUNITY_SERVER_SLUG);
-    if (joinedDefault) {
-      onCloseRef.current();
-      switchOrNavigateServer({
-        server: joinedDefault,
-        currentServerId: useServerStore.getState().current?.id ?? null,
-        navigateInPlace: () => navigate(`/s/${joinedDefault.slug}`),
-      });
-      return;
-    }
-    const outcome = await joinCommunity(DEFAULT_COMMUNITY_SERVER_SLUG);
-    if (outcome.status === "agreement_required") onCloseRef.current();
-  }, [joinCommunity, navigate, servers, showChineseCommunityEntry]);
-  const handleCommunityClick = useCallback(() => {
-    void openCommunity();
-  }, [openCommunity]);
 
   return (
     <>
@@ -206,26 +161,8 @@ export function HelpMenu({
             {formatMessage({ id: "settings.about.feedbackTitle" })}
           </DropdownMenuItem>
         ) : null}
-        {/* Joining the community keeps the menu open on its spinner until the
-            join settles (the flow closes it), so the item doesn't close it. */}
-        <DropdownMenuItem
-          closeOnClick={false}
-          onClick={handleCommunityClick}
-          disabled={communityJoinFlow.joiningCommunitySlug !== null}
-        >
-          {communityJoinFlow.joiningCommunitySlug
-            ? <Spinner size="sm" aria-hidden="true" aria-label={formatMessage({ id: "common.loadingLabel" })} />
-            : <UsersRound aria-hidden="true" />}
-          {communityJoinFlow.joiningCommunitySlug
-            ? formatMessage({ id: "layout.leftRail.helpCommunityJoining" })
-            : formatMessage({
-                id: showChineseCommunityEntry
-                  ? "layout.leftRail.helpChineseCommunity"
-                  : "layout.leftRail.helpCommunity",
-              })}
-        </DropdownMenuItem>
+        {/* This fork: no Join Community entry here (the community module is gone). */}
       </DropdownMenuContent>
-      {communityJoinFlow.agreementDialog}
     </>
   );
 }

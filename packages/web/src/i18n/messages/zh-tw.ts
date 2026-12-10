@@ -1116,6 +1116,8 @@ export const zhTw: Partial<Record<MessageId, string>> = {
   "pages.serverSelector.cancel": "取消",
   "pages.serverSelector.chooseServerTitle": "選擇伺服器",
   "pages.serverSelector.logOut": "登出",
+  "pages.serverSelector.internalNoServerTitle": "你還沒有加入伺服器",
+  "pages.serverSelector.internalNoServerBody": "請聯絡管理員把你加進來，然後重新登入。",
   "pages.serverSelector.switchFailed": "無法切換伺服器，請再試一次。",
   "pages.login.or": "或",
   "pages.login.title": "登入",

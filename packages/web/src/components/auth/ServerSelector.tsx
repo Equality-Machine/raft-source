@@ -20,6 +20,7 @@ import { ServerOptionCard } from "./ServerOptionCard";
 import { useServerNameAndSlug } from "./useServerNameAndSlug";
 import { DeploymentUserLimitText } from "../ui/DeploymentUserLimitText";
 import { isDeploymentUserLimitRefusal } from "../../utils/deploymentUserLimit";
+import { useRaftInternal } from "../../store/raftInternal";
 
 interface ServerSelectorProps {
   onSelect: (server: Server) => void;
@@ -34,6 +35,8 @@ export default function ServerSelector({ onSelect, onDelegatedCreate }: ServerSe
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
   const hasServers = servers.length > 0;
+  // This fork: the internal Raft (store/raftInternal.ts) creates no Server; someone in none asks an admin.
+  const raftInternal = useRaftInternal();
 
   const [view, setView] = useState<"choose" | "create">(() => hasServers ? "choose" : "create");
   // An empty list is not the same as "no servers": until the list has actually loaded it
@@ -117,6 +120,26 @@ export default function ServerSelector({ onSelect, onDelegatedCreate }: ServerSe
   // Show nothing while we do not yet know whether this person has servers. A blank beat is
   // honest; guessing wrong flashes a screen that contradicts where they are going.
   if (undecided) return null;
+
+  // This fork: nothing to create in the internal Raft; the server refuses it anyway.
+  if (raftInternal && !hasServers) {
+    return (
+      <CenteredCardFrame>
+        <div className="w-full" data-testid="server-selector-internal-no-server">
+          <AuthPageIntro
+            title={formatMessage({ id: "pages.serverSelector.internalNoServerTitle" })}
+            description={formatMessage({ id: "pages.serverSelector.internalNoServerBody" })}
+          />
+          {user ? <SignedInAs user={user} /> : null}
+          <div className="mt-3 text-center">
+            <TextLink className="text-footnote" onClick={handleLogout}>
+              {formatMessage({ id: "pages.serverSelector.logOut" })}
+            </TextLink>
+          </div>
+        </div>
+      </CenteredCardFrame>
+    );
+  }
 
   if (view === "create") {
     // Stryker disable all: this block is the first-server Screen A presentation.
@@ -289,14 +312,17 @@ export default function ServerSelector({ onSelect, onDelegatedCreate }: ServerSe
           </Banner>
         )}
 
-        <Button
-          onClick={handleShowCreate}
-          size="xl"
-          variant="accent"
-          className="w-full"
-        >
-          {formatMessage({ id: "pages.serverSelector.createNewServerAction" })}
-        </Button>
+        {/* This fork: no new Server in the internal Raft. */}
+        {raftInternal ? null : (
+          <Button
+            onClick={handleShowCreate}
+            size="xl"
+            variant="accent"
+            className="w-full"
+          >
+            {formatMessage({ id: "pages.serverSelector.createNewServerAction" })}
+          </Button>
+        )}
         <div className="mt-3 text-center">
           <TextLink className="text-footnote" onClick={handleLogout}>
             {formatMessage({ id: "pages.serverSelector.logOut" })}

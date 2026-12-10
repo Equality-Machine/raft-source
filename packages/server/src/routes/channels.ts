@@ -5,6 +5,7 @@ const AGENT_LOUNGE_HUMAN_ADD_REFUSED = { code: "agent_lounge_not_joinable", erro
 import { projectRuntimeErrorActivityDetail } from "../services/agentRuntimeErrorVisibility";
 import { createChannelCapabilityFor, isRuntimeErrorDetailActivity, runningWorkersPresence } from "@botiverse/raft-shared";
 import { refuse, RefusalError, type RefusalInput } from "../lib/refusal";
+import { isRaftInternal } from "../config/raftInternal";
 import { isJointHostSideMember } from "../services/jointHumanMembershipAccess";
 import { JointActorUnavailableError } from "../services/jointHumanMembershipMirror";
 import { hideUnfindableAgentsByParam } from "./unfindableAgentGate";
@@ -171,6 +172,35 @@ guardUuidPathParams(channelRouter, {
 // Another person's personal assistant reads as an unknown agent (agentFindableBy).
 hideUnfindableAgentsByParam(channelRouter, "agentId");
 hideUnfindableAgentsByParam(channelRouter, "memberId");
+
+// This fork: the internal Raft has one Server (config/raftInternal.ts), so no channel is shared
+// outside it. Inviting people outside, connecting another Server (an existing one or a new one)
+// and accepting a joint invite are refused before their handlers, a 404 with nothing written, as
+// the retired joint entries are (refuseRetiredJointEntry). Reading, revoking and disconnecting
+// what may already exist stay open. Registered ahead of the routes so it runs first.
+const INTERNAL_CROSS_SERVER_REFUSAL: RefusalInput = {
+  code: "single_server_only",
+  error: "This Raft has only one server, so channels can't be shared with people or servers outside it.",
+};
+function refuseCrossServerWhenInternal(_req: Request, res: Response, next: () => void): void {
+  if (!isRaftInternal()) {
+    next();
+    return;
+  }
+  refuse(res, 404, INTERNAL_CROSS_SERVER_REFUSAL);
+}
+channelRouter.get(["/external-connect-servers", "/:id/connect-my-servers"], refuseCrossServerWhenInternal);
+channelRouter.post([
+  "/joint-invites/accept-many",
+  "/joint-invites/:inviteId/accept",
+  "/:id/connect-my-servers",
+  "/:id/connect-new-server",
+  "/external-invites/preview",
+  "/:id/external-invites/preview",
+  "/:id/external-invites",
+  "/:id/external-invites/:inviteId/resend",
+  "/:id/external-connect-servers",
+], refuseCrossServerWhenInternal);
 
 async function attachHumanChannelAuthorization<T extends { id: string }>(
   channel: T,

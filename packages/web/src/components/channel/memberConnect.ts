@@ -4,7 +4,7 @@ import type { MessageId } from "../../i18n/messages";
 import type { Channel } from "../../store/channelStore";
 import type { Server } from "../../store/serverStore";
 import { useServerStore } from "../../store/serverStore";
-import { DEFAULT_COMMUNITY_SERVER_SLUG, CHINESE_COMMUNITY_SERVER_SLUG } from "../../utils/communityServers";
+import { useRaftInternal } from "../../store/raftInternal";
 import { refusalSentenceOf } from "../../utils/apiErrorResponse";
 import { apiErrorStatus, approverErrorMessage, listedCodeOf, refusalAsError } from "../externalInvite/externalInviteAccept";
 import type { RefusalMessage, ServerConnectOutcome, ServerOwnerRef } from "../externalInvite/externalInviteAccept";
@@ -30,7 +30,8 @@ export interface MemberConnectRow {
   state: MemberConnectRowState;
 }
 
-const COMMUNITY_SLUGS = new Set<string>([DEFAULT_COMMUNITY_SERVER_SLUG, CHINESE_COMMUNITY_SERVER_SLUG]);
+// This fork: the slugs utils/communityServers.ts named, inline since that module is gone.
+const COMMUNITY_SLUGS = new Set<string>(["community", "community-cn"]);
 
 /** Private channels and channels shared with other servers take a member's server; never #all, an archived one or one the viewer isn't in. */
 function isMemberConnectChannel(channel: MemberConnectChannel | null | undefined, currentServerId: string | null): channel is MemberConnectChannel {
@@ -117,7 +118,10 @@ export interface MemberConnectDialogEntry {
  */
 export function useGuestConnectEntry(channel: MemberConnectChannel | null | undefined): MemberConnectDialogEntry | null {
   const current = useServerStore((s) => s.current);
-  const { rows } = useMemberConnectRows(channel);
+  // This fork: the internal Raft has one Server (store/raftInternal.ts), so nobody connects another.
+  const raftInternal = useRaftInternal();
+  const { rows } = useMemberConnectRows(raftInternal ? null : channel);
+  if (raftInternal) return null;
   if (current?.role !== "guest" || !isMemberConnectChannel(channel, current.id)) return null;
   // A Guest is bound to the host's copy: only there is this the host.
   if (channel.type === "joint" && channel.jointRole !== "host") return null;

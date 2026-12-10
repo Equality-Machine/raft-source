@@ -4,7 +4,6 @@ import { sharedModule } from "../boot/sharedModule";
 import { INTEGRATION_INVITE_ROUTE } from "@botiverse/raft-shared";
 import { EXTERNAL_INVITE_ROUTE, SERVER_CONNECT_REQUEST_ROUTE } from "../components/externalInvite/externalInviteAccept";
 import { RECOVERY_CANCEL_PARAM, RECOVERY_CONFIRM_PARAM } from "../components/auth/secondFactorRecovery";
-import { CHINESE_COMMUNITY_PAGE_PATH } from "../utils/communityServers";
 import { initialAuthView } from "../utils/devMode";
 
 /**
@@ -32,7 +31,6 @@ export const loadExternalInviteLandingPage = sharedModule(() => import("./Extern
 export const loadServerConnectRequestPage = sharedModule(() => import("./ServerConnectRequestPage"));
 export const loadAgentConnectionCallbackPage = sharedModule(() => import("./AgentConnectionCallbackPage"));
 export const loadMobileDownloadChooserPage = sharedModule(() => import("./MobileDownloadChooserPage"));
-export const loadChineseCommunityPage = sharedModule(() => import("./ChineseCommunityPage"));
 export const loadRegisterPage = sharedModule(() => import("../components/auth/RegisterPage"));
 export const loadForgotPasswordPage = sharedModule(() => import("../components/auth/ForgotPasswordPage"));
 export const loadResetPasswordPage = sharedModule(() => import("../components/auth/ResetPasswordPage"));
@@ -73,7 +71,6 @@ const ROUTES: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   [SERVER_CONNECT_REQUEST_ROUTE, loadServerConnectRequestPage],
   ["/connections/callback", loadAgentConnectionCallbackPage],
   ["/download", loadMobileDownloadChooserPage],
-  [CHINESE_COMMUNITY_PAGE_PATH, loadChineseCommunityPage],
   ["/join/:token", loadInviteAcceptPage],
 ];
 

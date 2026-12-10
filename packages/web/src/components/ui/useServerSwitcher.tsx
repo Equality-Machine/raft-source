@@ -6,21 +6,14 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { useIntl } from "react-intl";
 import { useNavigate } from "react-router-dom";
 import { useServerStore } from "../../store/serverStore";
-import type { CommunityServerSlug, Server } from "../../store/serverStore";
+import type { Server } from "../../store/serverStore";
 import { serverPersistence } from "../../store/serverPersistenceRegistry";
 import { useServerPermissions } from "../../hooks/useServerPermissions";
-import { useJoinCommunityFlow } from "../../hooks/useJoinCommunityFlow";
-import { DEFAULT_COMMUNITY_SERVER_SLUG, hasJoinedCommunity } from "../../utils/communityServers";
+import { useRaftInternal } from "../../store/raftInternal";
 import { requestHostedOnboardingServerSwitch } from "../../embed/hostBridge";
 import { getServerViewsBridge, switchOrNavigateServer } from "../../host/serverViews";
 import { navigateToServerInPlace } from "../../navigation/serverSwitch";
 import { InviteHumanDialog } from "../member/DeferredInviteHumanDialog";
-
-export interface ServerSwitcherJoinOption {
-  kind: "community-server";
-  slug: CommunityServerSlug;
-  label: string;
-}
 
 export interface ServerSwitcher {
   /** The server the person is in. */
@@ -36,8 +29,8 @@ export interface ServerSwitcher {
   hostedSwitchPending: boolean;
   hostedSwitchError: string;
   selectServer: (server: Server, targetHref: string) => void;
-  joinOptions: ServerSwitcherJoinOption[];
-  joinCommunity: (slug: CommunityServerSlug) => void;
+  /** This fork: false in the internal Raft (store/raftInternal.ts), which has one Server to be in. */
+  canSwitchOrCreate: boolean;
   switchOrCreate: () => void;
   canInviteHuman: boolean;
   inviteHuman: () => void;
@@ -66,18 +59,9 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
   const [showInviteHuman, setShowInviteHuman] = useState(false);
   const { capabilities } = useServerPermissions();
   const hostedSwitchTimeoutRef = useRef<ReturnType<typeof setClockTimeout> | null>(null);
-  const communityJoinFlow = useJoinCommunityFlow({
-    onJoined: () => {
-      onClose();
-    },
-    onError: (_error, _slug, message) => {
-      onClose();
-      // Surfacing via alert matches the other low-frequency
-      // sidebar failure modes until we have a shared toast system.
-      // eslint-disable-next-line no-alert
-      alert(message);
-    },
-  });
+  // This fork: no Join Community (the community module is gone), and no Switch or Create Server
+  // in the internal Raft.
+  const raftInternal = useRaftInternal();
 
   useEffect(() => () => {
     if (hostedSwitchTimeoutRef.current !== null) clearClockTimeout(hostedSwitchTimeoutRef.current);
@@ -126,15 +110,6 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
 
   const sortableServerIds = useMemo(() => servers.map((candidate) => candidate.id), [servers]);
 
-  const joinOptions: ServerSwitcherJoinOption[] = [];
-  if (!hasJoinedCommunity(servers, DEFAULT_COMMUNITY_SERVER_SLUG)) {
-    joinOptions.push({ kind: "community-server", slug: DEFAULT_COMMUNITY_SERVER_SLUG, label: intl.formatMessage({ id: "ui.serverSwitcher.joinCommunity" }) });
-  }
-
-  const joinCommunity = useCallback((slug: CommunityServerSlug) => {
-    void communityJoinFlow.joinCommunity(slug);
-  }, [communityJoinFlow]);
-
   const switchOrCreate = useCallback(() => {
     onClose();
     if (getServerViewsBridge()) {
@@ -155,12 +130,7 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
   }, [onClose]);
   const closeInviteDialog = useCallback(() => setShowInviteHuman(false), []);
 
-  const dialogs = (
-    <>
-      {communityJoinFlow.agreementDialog}
-      {showInviteHuman ? <InviteHumanDialog onClose={closeInviteDialog} surface="server_menu" /> : null}
-    </>
-  );
+  const dialogs = showInviteHuman ? <InviteHumanDialog onClose={closeInviteDialog} surface="server_menu" /> : null;
 
   return {
     current,
@@ -170,8 +140,7 @@ export function useServerSwitcher({ onClose, replace }: { onClose: () => void; r
     hostedSwitchPending,
     hostedSwitchError,
     selectServer,
-    joinOptions,
-    joinCommunity,
+    canSwitchOrCreate: !raftInternal,
     switchOrCreate,
     canInviteHuman: capabilities.inviteMembers,
     inviteHuman,

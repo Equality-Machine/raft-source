@@ -353,41 +353,6 @@ test("[RED T5-server] createServer adds owner role and enters the same switch pa
   ]);
 });
 
-test("[RED T5-server] joinCommunityServer reloads full server truth and throws if the joined slug is missing", async () => {
-  resetStore();
-  const community = server({ id: "community-id", slug: "community-cn", name: "Community CN", role: "member" });
-  let includeJoined = true;
-
-  vi.spyOn(api, "post").mockImplementation(async (url: string, body: { agreementId?: string | null; slug: string }) => {
-    assert.equal(url, "/servers/join-community");
-    assert.deepEqual(body, { agreementId: "agreement-1", slug: "community-cn" });
-    return { data: { id: "ignored" } };
-  });
-  vi.spyOn(api, "get").mockImplementation(async (url: string) => {
-    if (url === "/servers") return { data: includeJoined ? [community] : [] };
-    if (url.endsWith("/members")) return { data: [] };
-    if (url.endsWith("/sidebar-order")) return { data: {} };
-    throw new Error(`unexpected GET ${url}`);
-  });
-
-  const joined = await useServerStore.getState().joinCommunityServer({
-    agreementId: "agreement-1",
-    slug: "community-cn",
-  });
-  await flushAsyncWork();
-
-  assert.equal(joined, community);
-  assert.equal(useServerStore.getState().current, community);
-  assert.equal(serverPersistence.readLastServerSlug(), "community-cn");
-
-  resetStore();
-  includeJoined = false;
-  await assert.rejects(
-    useServerStore.getState().joinCommunityServer({ agreementId: "agreement-1", slug: "community-cn" }),
-    /server\.community\.missingAfterJoin/,
-  );
-});
-
 test("[RED T5-server] profile, avatar, and push patches update known servers without creating unknown entries", async () => {
   resetStore();
   const current = server({ id: "current", slug: "current", name: "Old", avatarUrl: "/old.png" });

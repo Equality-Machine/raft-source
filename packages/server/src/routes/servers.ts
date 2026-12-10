@@ -26,6 +26,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { DatabaseExecutor } from "../db/index";
 import * as serverService from "../services/serverService";
 import { createServerAsOwner, ServerCreateInputError } from "../services/serverCreateService";
+import { isPermanentInternalServer, PERMANENT_INTERNAL_SERVER_REFUSAL } from "../services/autoJoinServer";
 import { recordServerCreated } from "../services/onboardingProductEvents";
 import * as machineService from "../services/machineService";
 import { decodeServerAuditCursor, listServerAuditEvents, newAuditOperationId, parseServerAuditEventFilters, recordIntegrationAuditEvent, serverAuditContextMetadata, SERVER_AUDIT_EVENTS_DEFAULT_LIMIT, SERVER_AUDIT_EVENTS_MAX_LIMIT } from "../services/integrationAuditService";
@@ -1201,6 +1202,11 @@ serverRouter.post("/", async (req, res) => {
 // Registration order: must come BEFORE the `/:id` lockdown below so
 // "community" is not treated as a server id.
 serverRouter.post("/join-community", async (req, res) => {
+  // This fork: the internal Raft has no community server (config/raftInternal.ts): one 404 for any slug.
+  if (isRaftInternal()) {
+    refuse(res, 404, { code: "community_server_unavailable", error: "Community server is not available" });
+    return;
+  }
   try {
     const agreementId = typeof req.body?.agreementId === "string" ? req.body.agreementId : null;
     const rawSlug = req.body?.slug;
@@ -1362,6 +1368,11 @@ serverRouter.put("/:id/agreement", async (req, res) => {
 // Archive (soft-delete) server — owner only
 serverRouter.delete("/:id", async (req, res) => {
   try {
+    // This fork: the company's only Server is never deleted (services/autoJoinServer.ts).
+    if (await isPermanentInternalServer(req.params.id)) {
+      refuse(res, 403, PERMANENT_INTERNAL_SERVER_REFUSAL);
+      return;
+    }
     const isOwner = await serverService.userIsServerOwnerIncludingDeleted(req.params.id, req.userId!);
     if (!isOwner) {
       refuse(res, 403, { code: "server_delete_owner_only", error: "Only the server owner can delete a server" });
@@ -1512,6 +1523,11 @@ function emitGuestChannelRelationChanged(io: SocketServer | undefined, channelId
 // Leave server — any member can self-remove as long as at least one owner remains.
 serverRouter.post("/:id/leave", async (req, res) => {
   try {
+    // This fork: nor left (services/autoJoinServer.ts); an owner or admin removes people instead.
+    if (await isPermanentInternalServer(req.params.id)) {
+      refuse(res, 403, PERMANENT_INTERNAL_SERVER_REFUSAL);
+      return;
+    }
     const callerRole = await getActorServerRoleInServer(req.params.id, "user", req.userId!);
     if (!callerRole) {
       refuse(res, 404, SERVER_NOT_FOUND_REFUSAL);

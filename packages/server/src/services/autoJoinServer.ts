@@ -25,6 +25,7 @@ import { DeploymentUserLimitError } from "./deploymentUserLimit";
 import { admitBySso } from "./inviteService";
 import * as onboardingService from "./onboardingService";
 import { getServerBySlug } from "./serverService";
+import { isRaftInternal } from "../config/raftInternal";
 
 export function autoJoinServerSlug(): string | null {
   const slug = process.env.AUTO_JOIN_SERVER_SLUG?.trim().replace(/^\/+/, "");
@@ -86,3 +87,22 @@ export function autoJoinReturnTo(returnTo: string | undefined, joinedSlug: strin
   if (returnTo && returnTo !== "/") return returnTo;
   return `/s/${encodeURIComponent(joinedSlug)}`;
 }
+
+/**
+ * Under RAFT_INTERNAL (config/raftInternal.ts) the auto-join Server is the company's only one:
+ * it can be neither deleted nor left (routes/servers.ts DELETE /:id, POST /:id/leave). An owner
+ * or admin still removes people. Off, or without AUTO_JOIN_SERVER_SLUG, no Server is.
+ */
+export async function isPermanentInternalServer(serverId: string): Promise<boolean> {
+  if (!isRaftInternal()) return false;
+  const slug = autoJoinServerSlug();
+  if (!slug) return false;
+  const server = await getServerBySlug(slug);
+  return server?.id === serverId;
+}
+
+/** The refusal for deleting or leaving that Server. */
+export const PERMANENT_INTERNAL_SERVER_REFUSAL = {
+  code: "internal_server_permanent",
+  error: "This is the company's only server, so it can't be deleted or left. Ask an admin if someone should be removed.",
+} as const;

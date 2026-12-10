@@ -1255,10 +1255,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.get("/api/appsumo/redemption", hiddenInRaftInternal, authLimiter, requireAuth, requireVerified, appSumoHandlers.status);
   app.post("/api/appsumo/redemption/bind", hiddenInRaftInternal, authLimiter, requireAuth, requireVerified, appSumoHandlers.bind);
   app.use("/api/invites", inviteFlowLimiter, authLimiter, invitesRouter);
-  // The invitee's side of an external channel invite (#wg-rbac:#16): by token, before they are a member.
-  app.use("/api/external-invites", inviteFlowLimiter, authLimiter, externalInviteRouter);
-  // An owner/admin approving another member's request to connect their server to an external channel (P2a-3).
-  app.use("/api/server-connect-requests", inviteFlowLimiter, authLimiter, serverConnectRequestRouter);
+  // This fork: neither is mounted in the internal Raft (config/raftInternal.ts), which has one
+  // Server: no channel is shared outside it and no other Server connects to one.
+  if (!isRaftInternal()) {
+    // The invitee's side of an external channel invite (#wg-rbac:#16): by token, before they are a member.
+    app.use("/api/external-invites", inviteFlowLimiter, authLimiter, externalInviteRouter);
+    // An owner/admin approving another member's request to connect their server to an external channel (P2a-3).
+    app.use("/api/server-connect-requests", inviteFlowLimiter, authLimiter, serverConnectRequestRouter);
+  }
   app.get("/.well-known/openid-configuration", authLimiter, oidcDiscoveryHandler);
   // Only parse form bodies ahead of authLimiter for the two installation-client
   // endpoints when valid Basic/JSON client credentials are not already present;

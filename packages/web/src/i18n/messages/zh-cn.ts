@@ -1065,6 +1065,8 @@ export const zhCn: Record<MessageId, string> = {
   "pages.serverSelector.cancel": "取消",
   "pages.serverSelector.chooseServerTitle": "选择服务器",
   "pages.serverSelector.logOut": "退出登录",
+  "pages.serverSelector.internalNoServerTitle": "你还没有加入服务器",
+  "pages.serverSelector.internalNoServerBody": "请联系管理员把你加进来，然后重新登录。",
   "pages.serverSelector.switchFailed": "无法切换服务器，请重试。",
   "pages.login.or": "或",
   "pages.login.title": "登录",
