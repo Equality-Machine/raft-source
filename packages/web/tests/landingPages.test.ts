@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { loadedModule } from "../src/boot/sharedModule";
 import {
   landingPageLoadersFor,
-  loadAppSumoRedemptionPage,
-  loadAppSumoServerCreationPage,
   loadExternalInviteLandingPage,
   loadExternalInvitePage,
   loadForgotPasswordPage,
@@ -90,8 +88,8 @@ test("a landing page's address starts that page's code at boot", () => {
   assert.deepEqual(at("/external-invite/tok-1"), [loadExternalInvitePage, loadExternalInviteLandingPage]);
   assert.deepEqual(at("/signup"), [loadRegisterPage]);
   assert.deepEqual(at("/forgot-password"), [loadForgotPasswordPage]);
-  assert.deepEqual(at("/appsumo/redeem"), [loadAppSumoRedemptionPage]);
-  assert.deepEqual(at("/appsumo/redeem/create-server"), [loadAppSumoServerCreationPage]);
+  // This fork: no AppSumo redemption page.
+  assert.deepEqual(at("/appsumo/redeem"), []);
   assert.deepEqual(at("/join/abc"), [loadInviteAcceptPage]);
 });
 

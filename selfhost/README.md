@@ -160,7 +160,13 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 
 ### 套餐和计费
 
-（待补）
+没有订阅、付费和免费版的限制。
+
+- **数据**：`scripts/fork-steps/10-servers-founder-plan.sql` 每次部署都把所有服务器设成 `founder` 档。这是厂商自用的内部档，没有任何限制：历史记录不限（人和 Agent 都能看到 30 天以前的消息）、没有每月上传额度、单个文件最大 200MB、Agent 可以迁移到别的电脑、频道不会被冻结、Pro 主题可以用。`founder` 的优先级高于订阅、AppSumo 和预付，不会被它们覆盖。
+- **服务端**：Stripe 和 AppSumo 的 webhook、AppSumo 兑换、席位申请，以及 `/api/billing` 下除了 `GET /subscription`、`GET /pricing` 以外的所有路由，都按没挂载处理，返回和不存在的地址一样的 404（`packages/server/src/middleware/hiddenInRaftInternal.ts`）。留下的这两个是只读接口，网页在计费以外的地方也会读。降级、预付到期、订阅同步、频道冻结、Stripe webhook 清理这几个后台任务，以及 AppSumo 对账、席位申请过期这两个 worker 都不再启动。新服务器引导里没有 Pro 那一步。
+- **网页**：「方案与计费」页整个删掉了，指向它的链接会打开「账号」页。AppSumo 兑换页和 App 的升级链接（`/servers/:id/upgrade`）也删了。升级弹窗和席位弹窗不再挂载。
+- **保留的**：`components/billing/*` 里其他代码还在引用的组件（加席位、服务器升级弹窗等）、历史记录被隐藏的提示、各处的升级按钮都留着。设成 `founder` 后它们不会出现，删掉的话改动会扩散到几十个上游文件。计费相关的表、列和 `planService.ts`（里面有全服务端在用的锁）也不动。
+- **验证**：`SELECT plan FROM servers` 应该全是 `founder`。
 
 ### 只有一个服务器
 
@@ -177,7 +183,7 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 ## 已知限制
 
 - License 规定最多 5 个人类账号，不能开放自助注册。代码本身不拦注册，但第 6 个人加入任何工作区时会被代码拒绝。所以注册链接不要外传，账号由管理员邀请。
-- 所有工作区都是免费套餐：30 天前的消息看不到，上传每月 100MB、单个文件 50MB。升级在代码里只能走 Stripe。
+- 单个文件最大 200MB（`founder` 档的上限，见「套餐和计费」）。
 - Artifacts 功能依赖 Cloudflare，这里是关闭的。
 - 没有接邮件服务，验证和邀请链接只在 server 日志里，见上面的命令。
 

@@ -454,6 +454,7 @@ import { SendPromptLinkIntent } from "../../features/sendPrompt/SendPromptLinkIn
 import AnnouncementModal from "../AnnouncementModal";
 import UpgradeDialogHost from "../billing/DeferredUpgradeDialogHost";
 import SeatJoinDialogHost from "../billing/SeatJoinDialog";
+import { useRaftInternal } from "../../store/raftInternal";
 import { SearchScopeContext } from "../../features/search/searchScope";
 import { isSearchOverlayEnabled, overlayCloseTarget, rememberNonSearchLocation, resolveSearchOverlayBackground } from "../../features/search/searchOverlayLocation";
 import { useToastViewportFloor } from "../toastViewportBottom";
@@ -2209,6 +2210,8 @@ export default function MainLayout() {
   useSearchHitMarkLifetime();
   useRailLegacyRedirect();
   usePlaceMemory(useOwnAssistantDmId());
+  // This fork: no plans or seats to buy on the internal Raft (store/raftInternal.ts).
+  const raftInternal = useRaftInternal();
 
   const channels = useChannelStore((s) => s.channels);
   const dmChannels = useChannelStore((s) => s.dmChannels);
@@ -2610,8 +2613,8 @@ export default function MainLayout() {
           <ExternalAgentLinkIntent />
           <SendPromptLinkIntent />
           <AgentContextViewPageSlot />
-          <UpgradeDialogHost />
-          <SeatJoinDialogHost />
+          {!raftInternal && <UpgradeDialogHost />}
+          {!raftInternal && <SeatJoinDialogHost />}
           <AnnouncementModal suppressed={shouldSuppressAnnouncements(announcementGateState, sawOnboardingThisSession) || landingHoldsAnnouncements} preferSidebar={isDesktop && !hideSidebar && !searchMasterDetail && !sidebarCollapsed} sidebarContainer={announcementHost} />
           {/* Desktop ⌘K search overlay: floats the real /search over the frozen
               background channel. Dismiss (Esc/backdrop) navigates back to it. A hit

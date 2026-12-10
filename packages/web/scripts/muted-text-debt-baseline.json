@@ -743,9 +743,6 @@
   "src/components/settings/DesktopDownloadOptions.tsx": {
     "colours": 2
   },
-  "src/components/settings/HostedRuntimeSpendCard.tsx": {
-    "colours": 4
-  },
   "src/components/settings/LazyAboutFeedbackDialog.tsx": {
     "colours": 1
   },
@@ -796,9 +793,6 @@
   },
   "src/components/settings/PasskeysSection.tsx": {
     "colours": 1
-  },
-  "src/components/settings/PlanSectionContent.tsx": {
-    "colours": 2
   },
   "src/components/settings/ReleaseNotesPanel.tsx": {
     "colours": 2
@@ -1256,9 +1250,6 @@
   "src/features/settings/authorizedAccounts/AuthorizedAccountsTab.tsx": {
     "colours": 1
   },
-  "src/features/settings/billing/BillingTabContent.tsx": {
-    "colours": 1
-  },
   "src/features/settings/labs/LabsSection.tsx": {
     "colours": 3
   },
@@ -1342,9 +1333,6 @@
   },
   "src/pages/AgentConnectionCallbackPage.tsx": {
     "colours": 2
-  },
-  "src/pages/AppSumoRedemptionPage.tsx": {
-    "colours": 7
   },
   "src/pages/ChineseCommunityPage.tsx": {
     "colours": 2

@@ -117,6 +117,8 @@ import { traceRouteFailure } from "../tracing/routeFailure";
 import { sendJsonServerError } from "./errorResponse";
 import { refuseWithoutRecentSecondFactor } from "./secondFactor";
 import { refuse, RefusalError, refuseServiceError, sentenceQuoting, type RefusalInput } from "../lib/refusal";
+import { hiddenInRaftInternal } from "../middleware/hiddenInRaftInternal";
+import { isRaftInternal } from "../config/raftInternal";
 import { serviceMessageRefusal } from "./agentRouteRefusals";
 import { SERVER_MANAGEMENT_GUEST_REFUSAL } from "../middleware/denyServerGuests";
 import { DeploymentUserLimitError } from "../services/deploymentUserLimit";
@@ -1855,6 +1857,9 @@ serverRouter.post("/:id/setup-handoff", async (req, res) => {
 
 // The owner answered the Pro step ("Upgrade" or "Not now"); either way it is not shown again.
 // Owner-only, like the handoff it sits in front of. Idempotent.
+// This fork: no Pro step on the internal Raft: answered as if not mounted
+// (middleware/hiddenInRaftInternal.ts); off, it passes on to the route below.
+serverRouter.post("/:id/setup-upgrade-prompt", hiddenInRaftInternal);
 serverRouter.post("/:id/setup-upgrade-prompt", async (req, res) => {
   try {
     const server = await serverService.getServer(req.params.id);
@@ -3421,6 +3426,12 @@ serverRouter.post("/:id/system-notifications-v2/:incidentId/dismiss", async (req
 serverRouter.get("/:id/seat-join-blocks", async (req, res) => {
   try {
     res.set("Cache-Control", "private, no-store");
+    // This fork: no seats on the internal Raft, so nobody is ever turned away for one. An empty
+    // list rather than 404: the notification center reads it on a timer.
+    if (isRaftInternal()) {
+      res.json({ blocks: [] });
+      return;
+    }
     res.json(await seatJoinBlockService.listSeatJoinBlocks(req.params.id, req.userId!));
   } catch {
     res.status(500).json({ error: "Failed to list seat join blocks" });

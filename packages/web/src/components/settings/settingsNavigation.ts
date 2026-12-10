@@ -63,7 +63,9 @@ export function canOpenSettingsTab(
   tab: SettingsTabId,
   capabilities: ServerCapabilities,
 ): boolean {
-  if (tab === "billing") return capabilities.viewBilling;
+  // This fork: no Plan & Billing page (PR-A); the tab id stays for the links to it (upgrade
+  // buttons the internal founder plan never shows, old bookmarks), which then open Account.
+  if (tab === "billing") return false;
   if (tab === "administration") {
     return capabilities.changeMemberRoles
       || capabilities.changeChannelVisibility

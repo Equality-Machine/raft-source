@@ -48,6 +48,7 @@ import { servedActionCardMetadata } from "../services/actionCardExpiry";
 import { sendJsonServerError } from "./errorResponse";
 import { webSessionFamilyOf } from "../services/sessionService";
 import { refuse, sentenceQuoting } from "../lib/refusal";
+import { hiddenInRaftInternal } from "../middleware/hiddenInRaftInternal";
 import { listToAnswer, toAnswerListEnabled } from "../services/toAnswerList";
 import { requestedPath, unknownRouteBody } from "../lib/unknownRoute";
 
@@ -593,6 +594,9 @@ actionsRouter.get("/to-answer", async (req, res) => {
 // Pro seats with a card in their DM; the owner adds the seats and completes it.
 // Authority as for every card: whether the caller can see the card first
 // (cardInHistoryWindow), then what its type takes (an owner). seatRequestService.ts.
+// This fork: no seats to ask for on the internal Raft: answered as if not mounted
+// (middleware/hiddenInRaftInternal.ts); off, it passes on to the route below.
+actionsRouter.post("/seat-requests", hiddenInRaftInternal);
 actionsRouter.post("/seat-requests", async (req, res) => {
   try {
     const body = seatRequestBodySchema.safeParse(req.body ?? {});
@@ -641,6 +645,8 @@ actionsRouter.post("/upgrade-requests", async (req, res) => {
 
 // Before an owner pays for a request: can the requester still do it, and how
 // many seats are short now. Owners only.
+// This fork: as above.
+actionsRouter.get("/:messageId/seat-request", hiddenInRaftInternal);
 actionsRouter.get("/:messageId/seat-request", async (req, res) => {
   try {
     if (!await cardInHistoryWindow(req, res)) return;

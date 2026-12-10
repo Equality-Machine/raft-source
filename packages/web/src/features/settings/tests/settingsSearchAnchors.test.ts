@@ -44,7 +44,6 @@ const ANCHOR_FILE: Readonly<Record<string, string>> = {
   "server-name": "features/settings/server/ProfileSection.tsx",
   "public-access": "features/settings/server/PublicVisibilitySection.tsx",
   "leave-server": "features/settings/server/DangerZoneSection.tsx",
-  plan: "components/settings/PlanSectionContent.tsx",
   "invite-links": "features/settings/administration/JoinLinksSection.tsx",
   "single-sign-on": "features/settings/sso/ServerSsoSection.tsx",
   "member-permissions": "features/settings/administration/MemberPermissionsSection.tsx",

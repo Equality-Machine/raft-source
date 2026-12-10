@@ -75,6 +75,8 @@ import { searchRouter } from "./routes/search";
 import { agentApiErrorTrace } from "./routes/agentApiErrorTrace";
 import { serverRouter } from "./routes/servers";
 import { billingRouter, isBillingPreviewPath, stripeWebhookHandler } from "./routes/billing";
+import { hiddenInRaftInternal } from "./middleware/hiddenInRaftInternal";
+import { isRaftInternal } from "./config/raftInternal";
 import { resendNewsletterWebhookHandler } from "./routes/newsletterWebhooks";
 import { handleAgentVoiceCallCallback } from "./services/agentVoiceCallService";
 import type { AgentOrchestrator } from "./services/agentOrchestrator";
@@ -825,9 +827,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
     ].join("\n"));
   });
 
-  app.post("/api/appsumo/webhook", express.raw({ type: "application/json", limit: "64kb" }), appSumoHandlers.webhook);
+  // This fork: no AppSumo or Stripe on the internal Raft: answered as if not mounted (middleware/hiddenInRaftInternal.ts).
+  app.post("/api/appsumo/webhook", hiddenInRaftInternal, express.raw({ type: "application/json", limit: "64kb" }), appSumoHandlers.webhook);
   // Stripe webhook must be registered BEFORE express.json() to preserve raw body for signature verification
-  app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), stripeWebhookHandler);
+  app.post("/api/webhooks/stripe", hiddenInRaftInternal, express.raw({ type: "application/json" }), stripeWebhookHandler);
   // Resend webhook must also use the raw body because Svix signatures are payload-sensitive.
   app.post("/api/webhooks/resend", express.raw({ type: "application/json" }), resendNewsletterWebhookHandler);
   // antiproton's signed approval hints (routes/antiprotonApprovals.ts): ids
@@ -1247,9 +1250,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // SSO sign-in (rfcs/083-server-sso.md §5): ahead of authRouter, whose /:provider/start would see "sso".
   app.use("/api/auth/sso", authLimiter, ssoRouter);
   app.use("/api/auth", authLimiter, authRouter);
-  app.get("/api/appsumo/oauth/callback", authLimiter, appSumoHandlers.callback);
-  app.get("/api/appsumo/redemption", authLimiter, requireAuth, requireVerified, appSumoHandlers.status);
-  app.post("/api/appsumo/redemption/bind", authLimiter, requireAuth, requireVerified, appSumoHandlers.bind);
+  // This fork: no AppSumo on the internal Raft.
+  app.get("/api/appsumo/oauth/callback", hiddenInRaftInternal, authLimiter, appSumoHandlers.callback);
+  app.get("/api/appsumo/redemption", hiddenInRaftInternal, authLimiter, requireAuth, requireVerified, appSumoHandlers.status);
+  app.post("/api/appsumo/redemption/bind", hiddenInRaftInternal, authLimiter, requireAuth, requireVerified, appSumoHandlers.bind);
   app.use("/api/invites", inviteFlowLimiter, authLimiter, invitesRouter);
   // The invitee's side of an external channel invite (#wg-rbac:#16): by token, before they are a member.
   app.use("/api/external-invites", inviteFlowLimiter, authLimiter, externalInviteRouter);
@@ -1740,6 +1744,16 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Worker v1 observability (docs/contracts/worker-events.md): who handles a conversation now.
   app.use("/api/conversations", requireAuth, requireVerified, requireServer, conversationWorkerStateRouter);
   app.use("/api/agent-migrations", requireAuth, requireVerified, requireServer, agentMigrationLogRouter);
+  // This fork: on the internal Raft only the two reads stay, the plan summary and the price list.
+  // The web reads them well beyond billing (history window, agent seats, migration), and they
+  // answer from the database alone; checkout, portal, seats and prepaid time are gone.
+  app.use("/api/billing", (req, res, next) => {
+    if (isRaftInternal() && !(req.method === "GET" && (req.path === "/subscription" || req.path === "/pricing"))) {
+      hiddenInRaftInternal(req, res, next);
+      return;
+    }
+    next();
+  });
   app.use("/api/billing", requireAuth, requireVerified, requireServer, billingLimiter, billingPreviewLimiter, billingRouter);
   // Task writes post messages (a created task's system message, claim and
   // status notices) and wake agents: they spend the message budget too. The
