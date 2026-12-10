@@ -26,7 +26,9 @@ fi
 # One line to the Feishu group bot, best effort: it never fails this script (kept in step with backup.sh's).
 alert() {
   [ -n "$ALERT_WEBHOOK_URL" ] || return 0
-  local text="[Raft] $(hostname): $*"
+  local host text
+  host=$(hostname)
+  text="[Raft] ${host}: $*"
   text=$(printf '%s' "$text" | tr '\t\r\n' '   ' | cut -c1-600)
   text=${text//\\/\\\\}
   text=${text//\"/\\\"}

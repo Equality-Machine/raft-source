@@ -36,7 +36,9 @@ now() { TZ=Asia/Shanghai date '+%F %T'; }
 # One line to the Feishu group bot, best effort (kept in step with autodeploy.sh's).
 alert() {
   [ -n "$ALERT_WEBHOOK_URL" ] || return 0
-  local text="[Raft] $(hostname): $*"
+  local host text
+  host=$(hostname)
+  text="[Raft] ${host}: $*"
   text=${text//\\/\\\\}
   text=${text//\"/\\\"}
   curl -fsS --max-time 10 -H 'Content-Type: application/json' \
