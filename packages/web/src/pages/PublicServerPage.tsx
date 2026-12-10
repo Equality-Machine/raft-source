@@ -46,6 +46,7 @@ import { useTranslationStore } from "../store/translationStore";
 import { getServerSurfaceCapabilities } from "@botiverse/raft-shared";
 import type { PublicVisitorIdMode } from "@botiverse/raft-shared";
 import { ReleaseNotesPanel, SettingsPanel } from "./publicServerSettingsPanels";
+import { useRaftInternal } from "../store/raftInternal";
 
 // Signed out, this page's Sign in buttons start the sign-in page's code as
 // they are pointed at, focused or pressed: boot doesn't start it here
@@ -614,6 +615,8 @@ export default function PublicServerPage({
   const openCookieSettings = useCallback(() => setCookieSettingsOpen(true), []);
   const showCookieConsent = offerCookieConsent
     && ((readback?.visitorIdMode === "ask" && visitorChoice === null) || cookieSettingsOpen);
+  // This fork: see the About group below.
+  const raftInternal = useRaftInternal();
   const publicSettingsGroups = useMemo(() => [
     {
       label: formatMessage({ id: "layout.sidebar.settingsGroupPersonal" }),
@@ -632,8 +635,9 @@ export default function PublicServerPage({
       label: formatMessage({ id: "layout.sidebar.settingsGroupAbout" }),
       items: [
         { id: "about", label: formatMessage({ id: "layout.sidebar.settingsAbout" }), icon: <SidebarItemIcon><BadgeInfo /></SidebarItemIcon>, onClick: () => setSettingsTab("about"), testId: "workspace-settings-nav-about" },
-        { id: "documentation", label: formatMessage({ id: "layout.sidebar.settingsDocumentation" }), icon: <SidebarItemIcon><BookOpenText /></SidebarItemIcon>, href: "https://docs.raft.build", testId: "workspace-settings-nav-documentation" },
-        ...(surfaceCapabilities.settingsScope === "account-and-resources" ? [
+        // This fork: the internal Raft has no Raft docs, feedback to Raft's team or release notes (selfhost/README.md).
+        ...(raftInternal ? [] : [{ id: "documentation", label: formatMessage({ id: "layout.sidebar.settingsDocumentation" }), icon: <SidebarItemIcon><BookOpenText /></SidebarItemIcon>, href: "https://docs.raft.build", testId: "workspace-settings-nav-documentation" }]),
+        ...(surfaceCapabilities.settingsScope === "account-and-resources" && !raftInternal ? [
           { id: "feedback", label: formatMessage({ id: "settings.about.feedbackTitle" }), icon: <SidebarItemIcon><FeedbackIcon /></SidebarItemIcon>, onClick: () => setSettingsTab("feedback"), testId: "workspace-settings-nav-feedback" },
           { id: "release-notes", label: formatMessage({ id: "layout.sidebar.settingsReleaseNotes" }), icon: <SidebarItemIcon><FileText /></SidebarItemIcon>, onClick: () => setSettingsTab("release-notes"), testId: "workspace-settings-nav-release-notes" },
         ] : []),
@@ -642,7 +646,7 @@ export default function PublicServerPage({
         ] : []),
       ],
     },
-  ], [formatMessage, offerCookieConsent, openCookieSettings, readback?.server.translationEnabled, surfaceCapabilities.settingsScope]);
+  ], [formatMessage, offerCookieConsent, openCookieSettings, raftInternal, readback?.server.translationEnabled, surfaceCapabilities.settingsScope]);
   const publicTranslationContext = useMemo(() => readback ? ({
     serverId: readback.server.id,
     serverSlug: readback.server.slug,

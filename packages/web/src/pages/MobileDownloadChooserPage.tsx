@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useIntl } from "react-intl";
+import { Navigate } from "react-router-dom";
+import { useRaftInternal } from "../store/raftInternal";
 import { ArrowUpRight, Download, Monitor, Smartphone } from "lucide-react";
 import { Button, Card, ListRow, ListRowBody, ListRowDescription, ListRowGroup, ListRowIcon, ListRowTitle, TextLink, TextLinkDownloadIcon } from "@botiverse/raft-ui";
 import type { MessageId } from "../i18n/messages";
@@ -252,7 +254,13 @@ function ThisDeviceBlock({ thisDevice }: { thisDevice: ThisDevice }) {
   );
 }
 
+/** This fork: the internal Raft hands out no Raft apps, so /download goes home (selfhost/README.md). */
 export default function MobileDownloadChooserPage() {
+  const raftInternal = useRaftInternal();
+  return raftInternal ? <Navigate to="/" replace /> : <MobileDownloadChooser />;
+}
+
+function MobileDownloadChooser() {
   const { formatMessage } = useIntl();
   const phone = detectPhoneDevice(typeof navigator === "undefined" ? undefined : navigator);
   const desktop = useDesktopDownloadView();

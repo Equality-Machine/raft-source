@@ -12,6 +12,7 @@ import { BenchIcon } from "../../../raftbench/BenchIcon";
 import type { SidebarData } from "./useSidebarData";
 import type { SidebarViewState } from "./useSidebarViewState";
 import type { SidebarRowHandlers } from "./useSidebarRowHandlers";
+import { useRaftInternal } from "../../../store/raftInternal";
 
 /* oxlint-disable react-hooks/exhaustive-deps -- the dependency arrays are the single Sidebar component's,
  * unchanged (#proj-frontend:#27). What the rule misses here are the useState setters and useRef objects
@@ -28,6 +29,8 @@ export function useSidebarRoute(mobileInline: boolean | undefined, data: Sidebar
     currentRole, canViewBillingSettings, canViewAdministrationSettings,
   } = view;
   const { openComputerId } = rowHandlers;
+  // This fork: the internal Raft has no Raft docs, feedback to Raft's team or release notes (selfhost/README.md).
+  const raftInternal = useRaftInternal();
 
   // Stryker disable all: route identity glue is browser-smoke verified; selection semantics live in the pure helper.
   const serverSlug = useServerStore((s) => s.current?.slug);
@@ -164,9 +167,11 @@ export function useSidebarRoute(mobileInline: boolean | undefined, data: Sidebar
           label: formatMessage({ id: "layout.sidebar.settingsGroupAbout" }),
           items: [
             { id: "about", label: formatMessage({ id: "layout.sidebar.settingsAbout" }), icon: <SidebarItemIcon><BadgeInfo /></SidebarItemIcon>, onClick: () => navigate(`${pathBase}/settings/about`) },
-            { id: "documentation", label: formatMessage({ id: "layout.sidebar.settingsDocumentation" }), icon: <SidebarItemIcon><BookOpenText /></SidebarItemIcon>, href: "https://docs.raft.build" },
-            { id: "feedback", label: formatMessage({ id: "settings.about.feedbackTitle" }), icon: <SidebarItemIcon><FeedbackIcon /></SidebarItemIcon>, onClick: () => navigate(`${pathBase}/settings/feedback`) },
-            { id: "release-notes", label: formatMessage({ id: "layout.sidebar.settingsReleaseNotes" }), icon: <SidebarItemIcon><FileText /></SidebarItemIcon>, onClick: () => navigate(`${pathBase}/release-notes`) },
+            ...(raftInternal ? [] : [
+              { id: "documentation", label: formatMessage({ id: "layout.sidebar.settingsDocumentation" }), icon: <SidebarItemIcon><BookOpenText /></SidebarItemIcon>, href: "https://docs.raft.build" },
+              { id: "feedback", label: formatMessage({ id: "settings.about.feedbackTitle" }), icon: <SidebarItemIcon><FeedbackIcon /></SidebarItemIcon>, onClick: () => navigate(`${pathBase}/settings/feedback`) },
+              { id: "release-notes", label: formatMessage({ id: "layout.sidebar.settingsReleaseNotes" }), icon: <SidebarItemIcon><FileText /></SidebarItemIcon>, onClick: () => navigate(`${pathBase}/release-notes`) },
+            ]),
             // A phone has no rail, so no Help menu and no side column for the shortcuts panel: a page instead.
             ...(mobileInline
               ? [{ id: "keyboard-shortcuts", label: formatMessage({ id: "layout.sidebar.settingsKeyboardShortcuts" }), icon: <SidebarItemIcon><Keyboard /></SidebarItemIcon>, onClick: () => navigate(`${pathBase}/keyboard-shortcuts`) }]
@@ -182,6 +187,7 @@ export function useSidebarRoute(mobileInline: boolean | undefined, data: Sidebar
     labsUiEnabled,
     mobileInline,
     raftBenchEnabled,
+    raftInternal,
     navigate,
     pathBase,
     settingsServerMuted,

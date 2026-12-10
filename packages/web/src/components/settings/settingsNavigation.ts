@@ -18,6 +18,7 @@ import { FeedbackIcon } from "@botiverse/ricons";
 import type { ComponentType, SVGProps } from "react";
 import type { MessageId } from "../../i18n/messages/en";
 import type { ServerCapabilities, ServerRole } from "@botiverse/raft-shared";
+import { isRaftInternal } from "../../store/raftInternal";
 
 const IM_BRIDGES_LABEL = "IM Bridges";
 // The on-screen titles come from SETTINGS_TAB_TITLE_ID; these are the legacy English fields.
@@ -72,6 +73,8 @@ export function canOpenSettingsTab(
       || capabilities.inviteMembers
       || capabilities.editServerSettings;
   }
+  // This fork: the internal Raft sends no feedback to Raft's team; a link to the page opens Account (selfhost/README.md).
+  if (tab === "feedback") return !isRaftInternal();
   return true;
 }
 

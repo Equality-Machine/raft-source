@@ -1453,16 +1453,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Public by design: the desktop Settings surface shows a QR code, and the
   // phone scanning it has no session. Requiring auth would land every scan on a
   // login wall. Artifacts behind it are public app builds.
-  app.use("/api/mobile-download", authLimiter, mobileDownloadRouter);
+  // This fork: hiddenInRaftInternal on the five mounts below and on /api/raftbench. The internal
+  // Raft hands out no Raft apps (the feeds are on hands.build and GitHub), sends no feedback to
+  // Raft's team and shows no release notes or RaftBench: with RAFT_INTERNAL on they answer as
+  // paths no route takes (middleware/hiddenInRaftInternal.ts).
+  app.use("/api/mobile-download", hiddenInRaftInternal, authLimiter, mobileDownloadRouter);
   // Same reason: the /download page is anonymous. Public desktop-beta builds.
-  app.use("/api/desktop-download", authLimiter, desktopDownloadRouter);
+  app.use("/api/desktop-download", hiddenInRaftInternal, authLimiter, desktopDownloadRouter);
   app.use("/api/email/mobile-app", authLimiter, mobileAppEmailUnsubscribeRouter);
   // Global product release notes: public read of published revisions (anonymous
   // projection). Writes no longer go through the server API; the Release App
   // maintains release notes via direct database access (see
   // services/releaseNotesMutation.ts for the shared mutation primitive).
-  app.use("/api/release-notes", authLimiter, releaseNotesRouter);
-  app.use("/api/product-feedback", requireAuth, requireVerified, productFeedbackLimiter, productFeedbackRouter);
+  app.use("/api/release-notes", hiddenInRaftInternal, authLimiter, releaseNotesRouter);
+  app.use("/api/product-feedback", hiddenInRaftInternal, requireAuth, requireVerified, productFeedbackLimiter, productFeedbackRouter);
 
   // Rate limiter for billing mutation endpoints (checkout/portal create Stripe sessions)
   const billingLimiter = rateLimit({
@@ -1744,7 +1748,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.post("/api/agents/:id/credentials", requireAuth, requireVerified, agentCredentialsHandler);
   app.get("/api/agents/:id/credentials", requireAuth, requireVerified, listAgentCredentialsHandler);
   app.delete("/api/agents/:id/credentials/:credentialId", requireAuth, requireVerified, revokeAgentCredentialHandler);
-  app.use("/api/raftbench", requireAuth, requireVerified, requireServer, raftbenchRouter);
+  app.use("/api/raftbench", hiddenInRaftInternal, requireAuth, requireVerified, requireServer, raftbenchRouter);
   app.use("/api/agents", requireAuth, requireVerified, requireServer, agentRouter);
   // Worker v1 observability (docs/contracts/worker-events.md): who handles a conversation now.
   app.use("/api/conversations", requireAuth, requireVerified, requireServer, conversationWorkerStateRouter);

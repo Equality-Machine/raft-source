@@ -83,6 +83,7 @@ import { useShortcutBinding } from "../../features/shortcuts/useShortcutBinding"
 import { SIDEBAR_TOGGLE_ID, useSidebarSlotHidden } from "./sidebarToggle";
 import type { SidebarSlotColumn } from "./sidebarToggle";
 import { markMobileAppSeen, shouldShowMobileAppBadge } from "./mobileAppBadge";
+import { useRaftInternal } from "../../store/raftInternal";
 
 // Narrow vertical rail to the left of the Sidebar. Hosts, top to bottom:
 // 1. Server avatar / switcher button (clicking opens a flyout to switch servers)
@@ -253,6 +254,9 @@ export function LeftRail({ hidden, topBar = false, sidebarToggle = null, publicP
     markMobileAppSeen(currentUserId);
     setShowMobileAppBadge(false);
   }, [currentUserId]);
+  // This fork: the internal Raft offers no mobile app, so nothing announces it (selfhost/README.md).
+  const raftInternal = useRaftInternal();
+  const mobileAppDot = showMobileAppBadge && !raftInternal;
 
   const _pathBase = useMemo(() => (server ? `/s/${server.slug}` : ""), [server]);
 
@@ -476,7 +480,7 @@ export function LeftRail({ hidden, topBar = false, sidebarToggle = null, publicP
                       ariaHasPopup="menu"
                       ariaExpanded={showHelpMenu}
                       showTooltip={false}
-                      showDot={showMobileAppBadge}
+                      showDot={mobileAppDot}
                     />
                   )}
                 />
@@ -641,7 +645,7 @@ export function LeftRail({ hidden, topBar = false, sidebarToggle = null, publicP
                 ariaHasPopup="menu"
                 ariaExpanded={showHelpMenu}
                 showTooltip={false}
-                showDot={showMobileAppBadge}
+                showDot={mobileAppDot}
               />
             )}
           />

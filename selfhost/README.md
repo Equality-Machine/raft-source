@@ -198,7 +198,21 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 
 ### 官方云服务的入口
 
-（待补）
+只对官方云服务有用的入口都关掉了。隐私模式（`RAFT_PRIVACY_MODE=on`）本来就挡住了遥测、trace 和电脑版本检查，这里处理的是剩下的界面入口和发往厂商的请求。
+
+- **App 下载**：`/api/desktop-download`（从 hands.build 和 GitHub 取安装包）和 `/api/mobile-download` 不挂载。设置 → 关于里的桌面版和手机 App 两块、帮助菜单的「获取 App」、侧栏帮助按钮上的提示小红点、`/download` 页（跳回首页）、「在 App 中打开」横幅、添加电脑时先推荐桌面版的那一步，都去掉了。
+- **给厂商的反馈**：`/api/product-feedback` 不挂载。帮助菜单和设置侧栏的「反馈」去掉；直接打开 `/settings/feedback` 会落到「账号」页；也不再去读反馈的未读数。
+- **更新说明**：`/api/release-notes` 不挂载，设置侧栏的入口去掉。
+- **文档**：帮助菜单和设置侧栏指向 docs.raft.build 的入口去掉（暂时没有内部文档站）。
+- **RaftBench**：`/api/raftbench` 不挂载，侧栏入口去掉。
+- **微信助理**：`/api/servers/:id/assistant/wechat` 不挂载，助理设置里不再出现微信。
+- **邮件**：
+  - Raft 自己的新手引导邮件和「下载手机 App」邮件，由 `compose.yaml` 设成 `ONBOARDING_EMAIL_JOURNEY_MODE=disabled`、`MOBILE_APP_EMAIL_JOURNEY_MODE=disabled`。要打开，在 `raft.env` 里写这两个变量（`dry_run`、`allowlist` 或 `all`）。
+  - Newsletter 只有同时配了 `RESEND_API_KEY` 和 `RESEND_NEWSLETTER_SEGMENT_ID` 才会同步，我们没配，所以不会发。
+  - App 上架审核的通知邮件以前默认发给厂商（`august@botiverse.dev`），现在默认谁都不发。要通知自己的管理员，在 `server.env` 里设 `APP_REVIEW_NOTIFICATION_RECIPIENTS=a@example.com,b@example.com`。
+- **没动的**：Apps 页和里面的 MCP 应用模板都留着。这些模板连的是 Notion、Linear、Google 等第三方自己的 MCP 服务，不经过 Raft 的服务器，内部也能用。托管 Agent、语音听写（holt）、FCM 推送没配置时本来就是关的。
+
+上面这些路由在 `RAFT_INTERNAL=on` 时都按「没有这个路径」回 404（`packages/server/src/middleware/hiddenInRaftInternal.ts`），关掉开关就和上游一样。
 
 ## 已知限制
 

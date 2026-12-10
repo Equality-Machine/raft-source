@@ -33,6 +33,7 @@ import { create } from "zustand";
 import api from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { useServerStore } from "../store/serverStore";
+import { useRaftInternal } from "../store/raftInternal";
 
 export type WeChatBindingState = "active" | "reconnect_required";
 
@@ -114,6 +115,7 @@ function path(serverId: string): string {
 // ---- Status cache -------------------------------------------------------------
 
 const NOT_HERE: WeChatStatus = Object.freeze({ available: false, binding: null });
+const NOT_HERE_STATE: WeChatStatusState = Object.freeze({ status: "ready", value: NOT_HERE });
 
 const useWeChatCache = create<{ byKey: Record<Key, WeChatStatusState | undefined> }>(() => ({ byKey: {} }));
 const inFlight = new Map<Key, Promise<void>>();
@@ -172,10 +174,13 @@ export function useWeChatStatus({ ask = true }: { ask?: boolean } = {}): WeChatS
   const key = serverId && userId ? keyOf(serverId, userId) : null;
   const cached = useWeChatCache((s) => (key ? s.byKey[key] : undefined));
   const loaded = cached !== undefined;
+  // This fork: the internal Raft has no WeChat assistant (its routes answer 404): not offered, nothing asked.
+  const raftInternal = useRaftInternal();
   useEffect(() => {
-    if (!ask || loaded || !key || !serverId) return;
+    if (raftInternal || !ask || loaded || !key || !serverId) return;
     void load(serverId, key);
-  }, [ask, loaded, key, serverId]);
+  }, [ask, loaded, key, raftInternal, serverId]);
+  if (raftInternal) return NOT_HERE_STATE;
   return cached ?? { status: "loading" };
 }
 
