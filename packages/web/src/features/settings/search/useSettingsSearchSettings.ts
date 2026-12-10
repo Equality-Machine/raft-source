@@ -10,6 +10,7 @@ import { followedThreadRepliesShown } from "../../../notifications/notificationA
 import { useServerStore } from "../../../store/serverStore";
 import { isElectronDesktopShell } from "../../../utils/desktopShell";
 import { useServerSsoShown } from "../sso/useServerSsoShown";
+import { useRaftInternal } from "../../../store/raftInternal";
 import { SETTINGS_TAB_TITLE_ID, settingsTabIdForRouteSlug } from "../../../components/settings/settingsNavigation";
 import { SETTINGS_SEARCH_COPY, settingsSearchEntriesFor } from "./settingsSearchCopy";
 import { settingsSearchAliases } from "./settingsSearchMatch";
@@ -38,13 +39,15 @@ export function useSettingsSearchSettings(visiblePages: readonly string[], searc
   // The account's "Replies in threads I follow" row, by the rule its page uses (ContentCard).
   const followedThreadReplies = useNotificationSettingsStore((s) => followedThreadRepliesShown(s.account));
   const sso = useServerSsoShown(serverId, searching && capabilities.editServerSettings && visiblePages.includes("administration"));
+  // This fork: the internal Raft's one Server can't be left, so its Danger Zone isn't shown (DangerZoneSection).
+  const raftInternal = useRaftInternal();
 
   return useMemo(() => {
     const desktopApp = isElectronDesktopShell();
     // What each page shows only to some people, as the page itself decides it.
     const shown: Readonly<Partial<Record<string, boolean>>> = {
       "public-access": role === "owner" && publicServer,
-      "leave-server": role !== null && role !== "owner",
+      "leave-server": role !== null && role !== "owner" && !raftInternal,
       "invite-links": capabilities.inviteMembers,
       "single-sign-on": capabilities.editServerSettings && sso,
       "desktop-app": !desktopApp,
@@ -75,5 +78,5 @@ export function useSettingsSearchSettings(visiblePages: readonly string[], searc
       .map((setting, index) => ({ setting, index }))
       .sort((a, b) => (pageOrder.get(a.setting.page) ?? 0) - (pageOrder.get(b.setting.page) ?? 0) || a.index - b.index)
       .map(({ setting }) => setting);
-  }, [capabilities.editServerSettings, capabilities.inviteMembers, followedThreadReplies, formatMessage, locale, publicServer, role, serverName, sso, visiblePages]);
+  }, [capabilities.editServerSettings, capabilities.inviteMembers, followedThreadReplies, formatMessage, locale, publicServer, raftInternal, role, serverName, sso, visiblePages]);
 }

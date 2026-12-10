@@ -8,6 +8,7 @@ import { TestIntlProvider } from "./helpers/intl";
 import ServerSwitcherMenu from "../src/components/ui/ServerSwitcherMenu";
 import { useServerStore } from "../src/store/serverStore";
 import type { Server } from "../src/store/serverStore";
+import { setRaftInternalForTests } from "../src/store/raftInternal";
 import { getChannelUnreadIndicatorState, hasUnmutedUnread, shouldShowActivityMutedIcon } from "../src/utils/channelUnreadIndicator";
 
 const currentServer: Server = {
@@ -30,14 +31,12 @@ const targetServer: Server = {
   name: "Beta",
   slug: "beta",
 };
-type JoinCommunityServer = ReturnType<typeof useServerStore.getState>["joinCommunityServer"];
 
 function renderMenu({
   onClose = () => {},
   testId,
   navigationMode,
   unreadCounts = {},
-  joinCommunityServer = async () => currentServer,
 }: {
   onClose?: () => void;
   testId?: string;
@@ -47,7 +46,6 @@ function renderMenu({
     serverPushMuted?: boolean;
     activityUnreadCount?: number;
   }>;
-  joinCommunityServer?: JoinCommunityServer;
 } = {}) {
   useServerStore.setState({
     current: currentServer,
@@ -55,7 +53,6 @@ function renderMenu({
     members: [],
     loading: false,
     updateServerOrder: async () => {},
-    joinCommunityServer,
   } as never);
   return render(
     createElement(
@@ -101,6 +98,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   setBrowserLanguages(["en-US"]);
+  setRaftInternalForTests(false);
   useServerStore.setState({ current: null, servers: [], members: [] } as never);
 });
 
@@ -285,32 +283,21 @@ test("server switcher primitive honors desktop and mobile navigation modes", () 
   );
 });
 
+// This fork: no Join community (the community module is gone), in any language.
 test("server switcher primitive renders the shared footer actions", () => {
+  setBrowserLanguages(["zh-CN", "en-US"]);
   renderMenu();
 
-  assert.ok(screen.getByRole("button", { name: "Join community" }));
-  assert.ok(screen.queryByRole("button", { name: "Join Chinese community" }) === null);
+  assert.ok(screen.queryByRole("button", { name: /community/i }) === null);
   assert.ok(screen.getByRole("button", { name: "Switch or create server" }));
 });
 
-test("Chinese browser language does not add the QR-page action to the server switcher", async () => {
-  setBrowserLanguages(["zh-CN", "en-US"]);
-  const joinCalls: Array<{ slug?: string }> = [];
-  let closes = 0;
-  renderMenu({
-    onClose: () => { closes += 1; },
-    joinCommunityServer: async (options = {}) => {
-      joinCalls.push(options);
-      return currentServer;
-    },
-  });
+// This fork: the internal Raft (store/raftInternal.ts) has one server to be in, so no Switch or
+// create server; the server list itself is unchanged.
+test("the internal Raft's switcher offers no Switch or create server", () => {
+  setRaftInternalForTests(true);
+  renderMenu();
 
-  assert.ok(screen.queryByRole("button", { name: "Join Chinese community" }) === null);
-  fireEvent.click(screen.getByRole("button", { name: "Join community" }));
-
-  await waitFor(() => {
-    assert.equal(joinCalls.length, 1);
-  });
-  assert.equal(closes, 1);
-  assert.equal(joinCalls[0]?.slug, "community");
+  assert.ok(screen.queryByRole("button", { name: "Switch or create server" }) === null);
+  assert.ok(screen.getByRole("link", { name: /Beta/ }));
 });

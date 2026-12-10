@@ -30,10 +30,14 @@ import {
 import type { DatabaseExecutor } from "../db/index";
 import { actionCards, channelExternalInvites, channelHumans, jointChannelMembers, jointChannelServers, users } from "../db/schema";
 import { evaluateFeatureFlag } from "./featureFlagService";
+import { isRaftInternal } from "../config/raftInternal";
 import { jointMembershipRemovalPendingSql } from "./jointHumanMembershipAccess";
 
 /** Whether agents on this server may prepare, and people mark executed, `channel:invite_external` cards (missing or failing = off). */
 export async function isExternalInviteCardEnabled(serverId: string): Promise<boolean> {
+  // This fork: the internal Raft has one Server (config/raftInternal.ts), so no agent prepares
+  // an invite to people outside it: the type is not offered and refused as an unknown one.
+  if (isRaftInternal()) return false;
   try {
     return (await evaluateFeatureFlag({ key: EXTERNAL_INVITE_CARD_FEATURE_FLAG_KEY, serverId })).enabled;
   } catch (err) {

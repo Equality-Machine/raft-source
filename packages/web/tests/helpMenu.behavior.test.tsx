@@ -1,10 +1,10 @@
 // The rail's Help & resources menu is raft-ui's DropdownMenu (#proj-workspace:#454):
 // the same items in the same order, each a menu item the arrow keys reach;
-// an item runs its action and closes the menu; Join community stays open on
-// its spinner while the join is pending.
+// an item runs its action and closes the menu. (This fork: no Join community;
+// the community module is gone.)
 import "./helpers/installResizeObserver";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { DropdownMenu, DropdownMenuTrigger } from "@botiverse/raft-ui";
@@ -13,7 +13,6 @@ import { HelpMenu } from "../src/components/layout/HelpMenu";
 import { useServerStore } from "../src/store/serverStore";
 
 const SERVER = { id: "11111111-1111-4111-8111-111111111111", name: "Raft HQ", slug: "hq", avatarUrl: null, role: "owner" };
-const originalJoin = useServerStore.getState().joinCommunityServer;
 
 beforeEach(() => {
   useServerStore.setState({ current: SERVER, servers: [] } as never);
@@ -22,7 +21,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useServerStore.setState(useServerStore.getInitialState(), true);
-  useServerStore.setState({ joinCommunityServer: originalJoin });
 });
 
 function Harness(props: { onMobileAppOpened?: () => void; onOpenMobileApp?: () => void; showMobileAppBadge?: boolean; keyboardShortcuts?: boolean }) {
@@ -65,7 +63,6 @@ test("Help lists the same items in the same order, each a menu item, with the sh
     expect.stringContaining("Keyboard shortcuts"),
     "Get the app",
     "Feedback",
-    "Join community",
   ]);
   expect(within(menu).getByTestId("help-menu-keyboard-shortcuts").getAttribute("aria-keyshortcuts")).toBeTruthy();
   expect(within(menu).getByTestId("help-menu-mobile-app-badge")).toBeTruthy();
@@ -75,7 +72,7 @@ test("Keyboard shortcuts is only offered where the panel can open", async () => 
   renderHelp({ keyboardShortcuts: false });
   const menu = await openHelp();
   expect(within(menu).queryByTestId("help-menu-keyboard-shortcuts")).toBeNull();
-  expect(within(menu).getAllByRole("menuitem")).toHaveLength(4);
+  expect(within(menu).getAllByRole("menuitem")).toHaveLength(3);
 });
 
 test("the arrow keys move between the items", async () => {
@@ -98,26 +95,4 @@ test("Get the app marks the dot seen, opens the app page and closes the menu", a
   expect(onMobileAppOpened).toHaveBeenCalledTimes(1);
   expect(onOpenMobileApp).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-});
-
-test("Join community stays open on its spinner while the join is pending", async () => {
-  let finish: () => void = () => {};
-  useServerStore.setState({
-    joinCommunityServer: (() => new Promise<never>((_resolve, reject) => { finish = () => reject(new Error("offline")); })) as never,
-  });
-  const alert = vi.fn();
-  vi.stubGlobal("alert", alert);
-  try {
-    renderHelp();
-    const menu = await openHelp();
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Join community" }));
-    const joining = await within(menu).findByRole("menuitem", { name: /Joining community/ });
-    expect(joining.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByRole("menu", { name: "Help & resources" })).toBe(menu);
-    await act(async () => { finish(); });
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    expect(alert).toHaveBeenCalledTimes(1);
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });

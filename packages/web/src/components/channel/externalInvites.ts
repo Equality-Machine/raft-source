@@ -7,6 +7,7 @@ import { apiErrorCode, apiErrorStatus, listedCodeOf } from "../externalInvite/ex
 import type { ConnectableServer, ServerConnectOutcome } from "../externalInvite/externalInviteAccept";
 import type { Channel } from "../../store/channelStore";
 import { useServerStore } from "../../store/serverStore";
+import { useRaftInternal } from "../../store/raftInternal";
 
 /**
  * External channel invites, the host side (#wg-rbac:#16, P2b-1): a host
@@ -137,7 +138,9 @@ export function useExternalInviteAccess(
 ): boolean {
   const { isAdminOrOwner } = useServerPermissions();
   const currentServerId = useServerStore((s) => s.current?.id ?? null);
-  return isAdminOrOwner && isExternallyInvitableChannel(channel, currentServerId);
+  // This fork: never in the internal Raft (store/raftInternal.ts), which shares no channel outside its one Server.
+  const raftInternal = useRaftInternal();
+  return !raftInternal && isAdminOrOwner && isExternallyInvitableChannel(channel, currentServerId);
 }
 
 /**
@@ -148,7 +151,9 @@ export function useExternalInviteAccess(
 export function useExternalChannelCreateAccess(): boolean {
   const { isAdminOrOwner } = useServerPermissions();
   const currentServerId = useServerStore((s) => s.current?.id ?? null);
-  return isAdminOrOwner && currentServerId !== null;
+  // This fork: never in the internal Raft, as above.
+  const raftInternal = useRaftInternal();
+  return !raftInternal && isAdminOrOwner && currentServerId !== null;
 }
 
 /**

@@ -170,7 +170,15 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 
 ### 只有一个服务器
 
-（待补）
+整个部署只有 `AUTO_JOIN_SERVER_SLUG` 指定的 efflora 一个服务器：
+
+- **不能建服务器**：`POST /api/servers` 和频道里“建一个服务器再连接”都返回 403 `server_create_off`。服务器选择页没有「建立新服务器」；一个服务器都不在的人（比如被移出的人）看到的是「请联系管理员」。
+- **不能删除或离开 efflora**：服务端返回 403 `internal_server_permanent`，设置里的「危险区」整块隐藏。管理员仍然可以移除成员。
+- **没有社群**：「加入社群」「加入中文社群」和 `/community/chinese` 页已经整块删掉（不受开关影响）；`POST /api/servers/join-community` 返回 404。
+- **服务器菜单**里除了 efflora 本身，只剩「邀请真人成员」（有邀请权限时），没有「切换或建立服务器」；`/servers` 选择页也不再有。
+- **频道不能分享到服务器外**：邀请外部人员、连接其他服务器、接受跨服务器邀请都返回 404 `single_server_only`；建频道没有「外部」选项，成员面板没有「邀请外部人员」，设置里没有孤立的跨服务器频道一节。`/api/external-invites`、`/api/server-connect-requests` 不再挂载，Agent 也不能发 `channel:invite_external` 卡片。
+
+`RAFT_INTERNAL=off` 时以上都恢复成上游的行为（社群模块除外，它已经删了）。
 
 ### 飞书登录要管理员批准
 

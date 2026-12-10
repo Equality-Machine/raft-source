@@ -1,6 +1,6 @@
 {
   "src/App.tsx": {
-    "colours": 6
+    "colours": 5
   },
   "src/apps/artifacts/ArtifactActorParts.tsx": {
     "colours": 1
@@ -704,9 +704,6 @@
   "src/components/server/AgreementBody.tsx": {
     "colours": 1
   },
-  "src/components/server/CommunityAgreementDialog.tsx": {
-    "colours": 3
-  },
   "src/components/server/PublicPageGlobe.tsx": {
     "colours": 1
   },
@@ -1332,9 +1329,6 @@
     "colours": 3
   },
   "src/pages/AgentConnectionCallbackPage.tsx": {
-    "colours": 2
-  },
-  "src/pages/ChineseCommunityPage.tsx": {
     "colours": 2
   },
   "src/pages/DeviceLoginPage.tsx": {

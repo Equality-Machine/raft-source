@@ -16,6 +16,7 @@ import { refreshSubscriptionForServerIfStale } from "./billingService";
 import { evaluateFeatureFlag } from "./featureFlagService";
 import { enforceServerInviteEmailRate } from "./serverInviteEmailLimits";
 import { deploymentUserLimitReached } from "./deploymentUserLimit";
+import { isRaftInternal } from "../config/raftInternal";
 import {
   acquireServerLock,
   SERVER_MEMBERSHIP_ADMISSION_LOCK_NAMESPACE,
@@ -162,6 +163,8 @@ export async function joinCommunityServer(
   userId: string,
   agreementInput?: serverAgreementService.SelfServeAgreementInput & { slug?: CommunityServerSlug },
 ): Promise<InviteAcceptResult> {
+  // This fork: no community server in the internal Raft (config/raftInternal.ts), whatever its slug.
+  if (isRaftInternal()) throw new Error("Community server is not available");
   const slug = agreementInput?.slug ?? COMMUNITY_SERVER_SLUG;
   const server = await serverService.getServerBySlug(slug);
   if (!server) {

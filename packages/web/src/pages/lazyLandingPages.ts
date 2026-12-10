@@ -11,7 +11,6 @@ import {
   loadAgentConnectionCallbackPage,
   loadAppLoginPage,
   loadAppStepUpPage,
-  loadChineseCommunityPage,
   loadDeviceLoginPage,
   loadDeviceLoginRevokePage,
   loadEmailVerificationPage,
@@ -33,7 +32,6 @@ import {
 } from "./landingPages";
 
 export const MobileDownloadChooserPage = lazyPanel(loadMobileDownloadChooserPage);
-export const ChineseCommunityPage = lazyPanel(loadChineseCommunityPage);
 export const DeviceLoginPage = lazyPanel(loadDeviceLoginPage);
 export const DeviceLoginRevokePage = lazyPanel(loadDeviceLoginRevokePage);
 export const SecondFactorRecoveryLinkPage = lazyPanel(loadSecondFactorRecoveryLinkPage);

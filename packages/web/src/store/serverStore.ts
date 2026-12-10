@@ -102,8 +102,6 @@ export interface ServerSettings {
   };
 }
 
-export type CommunityServerSlug = "community" | "community-cn";
-
 export interface ServerMember extends GuestChannelField {
   userId: string;
   serverId?: string;
@@ -242,7 +240,6 @@ interface ServerState {
   setCurrentFromDevice: (server: Server) => boolean;
   clearCurrent: () => void;
   createServer: (name: string, slug: string) => Promise<Server>;
-  joinCommunityServer: (options?: { agreementId?: string | null; slug?: CommunityServerSlug }) => Promise<Server>;
   updateServerProfile: (updates: { name?: string; hideHumansFromMembers?: boolean }) => Promise<void>;
   uploadServerAvatar: (file: File) => Promise<void>;
   leaveServer: () => Promise<void>;
@@ -646,25 +643,6 @@ export const useServerStore = create<ServerState>((set, get) => ({
     }
     applyServerSwitch(server, set, get);
     return server;
-  },
-
-  joinCommunityServer: async (options = {}) => {
-    const slug = options.slug ?? "community";
-    await api.post("/servers/join-community", { agreementId: options.agreementId, slug });
-    // Reload from source of truth rather than reconstructing a full Server
-    // shape here — the join endpoint returns only id/name, and the sidebar
-    // immediately wants the full record (slug, role, plan, …) that GET
-    // /servers already materializes.
-    await get().loadServers();
-    const joined = get().servers.find((s) => s.slug === slug);
-    if (!joined) {
-      throw new Error("server.community.missingAfterJoin");
-    }
-    if (shouldActivateServerView(joined.id, get().current?.id ?? null)) {
-      if (await activateServerView(joined, placeFor(joined.slug))) return joined;
-    }
-    applyServerSwitch(joined, set, get);
-    return joined;
   },
 
   updateServerProfile: async (updates) => {

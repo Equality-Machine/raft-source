@@ -153,8 +153,7 @@ export function MobileServerTab({ mobileTab }: { mobileTab: MobileTabId | null }
     hostedSwitchPending,
     hostedSwitchError,
     selectServer,
-    joinOptions,
-    joinCommunity,
+    canSwitchOrCreate,
     switchOrCreate,
     canInviteHuman,
     inviteHuman,
@@ -213,10 +212,6 @@ export function MobileServerTab({ mobileTab }: { mobileTab: MobileTabId | null }
   const openComputers = useCallback(() => openServerPage("computers"), [openServerPage]);
   const openApps = useCallback(() => openServerPage("apps"), [openServerPage]);
   const openSettings = useCallback(() => openServerPage("settings"), [openServerPage]);
-  const handleJoinCommunity = useCallback((event: MouseEvent<HTMLButtonElement>) => {
-    const option = joinOptions.find((candidate) => candidate.slug === event.currentTarget.dataset.slug);
-    if (option) joinCommunity(option.slug);
-  }, [joinCommunity, joinOptions]);
 
   const serverName = server?.name || formatMessage({ id: "layout.sidebar.serverFallbackName" });
   // One mark, one meaning: the avatar's dot is another server's unread items
@@ -276,25 +271,27 @@ export function MobileServerTab({ mobileTab }: { mobileTab: MobileTabId | null }
               </SortableContext>
             </DndContext>
           </MobileNavServerPopoverList>
-          <PopoverSeparator />
-          <MobileNavServerPopoverGroup data-testid="mobile-server-tab-actions">
-            {joinOptions.map((option) => (
-              <MobileNavServerPopoverRow key={option.slug} data-slug={option.slug} onClick={handleJoinCommunity}>
-                <Plus />
-                <MobileNavServerPopoverRowLabel>{option.label}</MobileNavServerPopoverRowLabel>
-              </MobileNavServerPopoverRow>
-            ))}
-            <MobileNavServerPopoverRow onClick={switchOrCreate}>
-              <Plus />
-              <MobileNavServerPopoverRowLabel>{formatMessage({ id: "ui.serverSwitcher.switchOrCreate" })}</MobileNavServerPopoverRowLabel>
-            </MobileNavServerPopoverRow>
-            {canInviteHuman ? (
-              <MobileNavServerPopoverRow data-testid="mobile-server-tab-invite" onClick={inviteHuman}>
-                <UserPlus />
-                <MobileNavServerPopoverRowLabel>{formatMessage({ id: "layout.sidebar.inviteHuman" })}</MobileNavServerPopoverRowLabel>
-              </MobileNavServerPopoverRow>
-            ) : null}
-          </MobileNavServerPopoverGroup>
+          {/* This fork: no Join Community; Switch or Create Server only outside the internal
+              Raft (useServerSwitcher), and no empty group. */}
+          {canSwitchOrCreate || canInviteHuman ? (
+            <>
+              <PopoverSeparator />
+              <MobileNavServerPopoverGroup data-testid="mobile-server-tab-actions">
+                {canSwitchOrCreate ? (
+                  <MobileNavServerPopoverRow onClick={switchOrCreate}>
+                    <Plus />
+                    <MobileNavServerPopoverRowLabel>{formatMessage({ id: "ui.serverSwitcher.switchOrCreate" })}</MobileNavServerPopoverRowLabel>
+                  </MobileNavServerPopoverRow>
+                ) : null}
+                {canInviteHuman ? (
+                  <MobileNavServerPopoverRow data-testid="mobile-server-tab-invite" onClick={inviteHuman}>
+                    <UserPlus />
+                    <MobileNavServerPopoverRowLabel>{formatMessage({ id: "layout.sidebar.inviteHuman" })}</MobileNavServerPopoverRowLabel>
+                  </MobileNavServerPopoverRow>
+                ) : null}
+              </MobileNavServerPopoverGroup>
+            </>
+          ) : null}
           <PopoverSeparator />
           {/* The server's own pages, at the very bottom, nearest the tab bar.
               Artifacts comes first, as on the rail, and has the rail's gate:
