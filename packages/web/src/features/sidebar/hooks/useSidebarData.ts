@@ -31,6 +31,7 @@ import { isSidebarSelecting, SIDEBAR_SELECTION_OFF, sidebarSelectionForServer } 
 import type { SidebarSelectionState } from "../selection/sidebarSelection";
 import { DEFAULT_SECTION_ORDER } from "../sections/sidebarSortSections";
 import { useStagedSidebarRows } from "./useStagedSidebarRows";
+import { useRaftInternal } from "../../../store/raftInternal";
 
 // Stryker disable all: accessible section labels are asserted by rendered DOM tests; mutating copy inside Sidebar does not exercise a separate domain seam.
 const EMPTY_CUSTOM_SECTIONS: SidebarCustomSection[] = [];
@@ -192,7 +193,9 @@ export function useSidebarData() {
   const location = useLocation();
   const sidebarScrollRef = useRef<HTMLDivElement | null>(null);
   const handledSidebarFocusLocationKeyRef = useRef<string | null>(null);
-  const raftBenchEnabled = useServerFeatureFlag(RAFTBENCH_OVERVIEW_FLAG_KEY).enabled;
+  // This fork: no RaftBench in the internal Raft (selfhost/README.md).
+  const raftInternal = useRaftInternal();
+  const raftBenchEnabled = useServerFeatureFlag(RAFTBENCH_OVERVIEW_FLAG_KEY).enabled && !raftInternal;
   const labsUiEnabled = useServerFeatureFlag(SERVER_LABS_UI_FEATURE_FLAG_KEY).enabled;
   const slackBridgeGate = useServerFeatureFlag(SLACK_BRIDGE_FEATURE_FLAG_KEYS.master);
   const slackBridgeEnabled = isSlackBridgeSurfaceEnabled(slackBridgeGate);

@@ -39,7 +39,8 @@ export function useSettingsSearchSettings(visiblePages: readonly string[], searc
   // The account's "Replies in threads I follow" row, by the rule its page uses (ContentCard).
   const followedThreadReplies = useNotificationSettingsStore((s) => followedThreadRepliesShown(s.account));
   const sso = useServerSsoShown(serverId, searching && capabilities.editServerSettings && visiblePages.includes("administration"));
-  // This fork: the internal Raft's one Server can't be left, so its Danger Zone isn't shown (DangerZoneSection).
+  // This fork: the internal Raft's one Server can't be left, so its Danger Zone isn't shown
+  // (DangerZoneSection), and About has no Desktop app section (AboutSection.tsx).
   const raftInternal = useRaftInternal();
 
   return useMemo(() => {
@@ -50,7 +51,7 @@ export function useSettingsSearchSettings(visiblePages: readonly string[], searc
       "leave-server": role !== null && role !== "owner" && !raftInternal,
       "invite-links": capabilities.inviteMembers,
       "single-sign-on": capabilities.editServerSettings && sso,
-      "desktop-app": !desktopApp,
+      "desktop-app": !desktopApp && !raftInternal,
       "notification-followed-thread-replies": followedThreadReplies,
     };
     const values = { serverName };

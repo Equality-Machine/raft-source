@@ -1,6 +1,7 @@
 import DesktopAppLinkBanner from "./DesktopAppLinkBanner";
 import OpenInAppOffer from "./OpenInAppOffer";
 import { usePageLandingLifetime } from "./deepLinksFlag";
+import { useRaftInternal } from "../../store/raftInternal";
 
 /**
  * Deep links v1: the open-in-app offers, in a frame's two strips: the
@@ -25,6 +26,9 @@ import { usePageLandingLifetime } from "./deepLinksFlag";
  * that loads after it.
  */
 export function OpenInAppOffers({ slot, signedOutHint = false }: { slot: "top" | "bottom"; signedOutHint?: boolean }) {
+  // This fork: the internal Raft offers no Raft app to open in or download (selfhost/README.md).
+  const raftInternal = useRaftInternal();
+  if (raftInternal) return null;
   return slot === "top" ? <OpenInAppTopOffer /> : <OpenInAppOffer signedOutHint={signedOutHint} />;
 }
 

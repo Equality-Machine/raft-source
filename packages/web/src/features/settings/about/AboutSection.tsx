@@ -30,7 +30,9 @@ export function AboutSection({
 } = {}) {
   const { formatMessage } = useIntl();
   const currentServer = useServerStore((s) => s.current);
-  const raftInternal = useRaftInternal(); // This fork
+  // This fork: the Community Edition notice; no Raft apps to hand out (their downloads are on Raft's
+  // servers; selfhost/README.md).
+  const raftInternal = useRaftInternal();
 
   return (
     <div className="stack-y-6">
@@ -61,7 +63,7 @@ export function AboutSection({
         Desktop app: offered on the web only. Inside Raft Desktop the reader
         already has it, and updates arrive in-app.
       */}
-      {isElectronDesktopShell() ? null : (
+      {isElectronDesktopShell() || raftInternal ? null : (
         <section id="desktop-app" className="stack-y-3">
           <SectionHeader label={formatMessage({ id: "settings.desktopApp.sectionLabel" })} icon={<Monitor size={16} />} />
           <SurfaceListItem interactive={false}>
@@ -77,12 +79,12 @@ export function AboutSection({
         menu carries only a signpost to it — this section is the single content
         host, so there is exactly one place to keep current.
       */}
-      <section className="stack-y-3">
+      {raftInternal ? null : <section className="stack-y-3">
         <SectionHeader label={formatMessage({ id: "settings.mobileApp.sectionLabel" })} icon={<Smartphone size={16} />} />
         <SurfaceListItem interactive={false}>
           <MobileAppDownloads />
         </SurfaceListItem>
-      </section>
+      </section>}
 
       {showWorkspace ? <section className="stack-y-3" data-testid="settings-about-workspace">
         <SectionHeader label={formatMessage({ id: "settings.about.workspaceSectionLabel" })} icon={<Building2 size={16} />} />

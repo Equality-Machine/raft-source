@@ -16,6 +16,7 @@ import type { Server } from "../../store/serverStore";
 import LeavingRaftMark from "../ui/LeavingRaftMark";
 import { useShortcutBinding } from "../../features/shortcuts/useShortcutBinding";
 import { useShortcutHelpStore } from "../../features/keyboard-shortcuts/shortcutHelpStore";
+import { useRaftInternal } from "../../store/raftInternal";
 
 /**
  * The rail's Help & resources menu (LeftRail): documentation, keyboard
@@ -48,6 +49,8 @@ export function HelpMenu({
   keyboardShortcuts?: boolean;
 }) {
   const { formatMessage } = useIntl();
+  // This fork: the internal Raft has no Raft docs, apps to download or feedback to Raft's team (selfhost/README.md).
+  const raftInternal = useRaftInternal();
   const helpShortcut = useShortcutBinding("open-help");
   const navigate = useNavigate();
   const storedServerSlug = useServerStore((state) => state.current?.slug ?? null);
@@ -104,7 +107,7 @@ export function HelpMenu({
         className="min-w-80"
       >
         <DropdownMenuLabel>{formatMessage({ id: "layout.leftRail.helpMenuTitle" })}</DropdownMenuLabel>
-        <DropdownMenuItem onClick={openDocumentation}>
+        {raftInternal ? null : <DropdownMenuItem onClick={openDocumentation}>
           <BookOpenText aria-hidden="true" />
           {formatMessage({ id: "layout.leftRail.helpDocumentation" })}
           {/* ↗ where a shortcut goes, in the hint color (raft-design
@@ -113,7 +116,7 @@ export function HelpMenu({
           <TrailingSlot>
             <LeavingRaftMark className="size-3.5 text-foreground-hint" />
           </TrailingSlot>
-        </DropdownMenuItem>
+        </DropdownMenuItem>}
         {keyboardShortcuts ? (
           <DropdownMenuItem
             aria-keyshortcuts={helpShortcut.ariaKeyShortcuts}
@@ -133,7 +136,7 @@ export function HelpMenu({
             (raft-design "Getting the app"): Settings → About puts this
             device's app first, the desktop build on the web, the phone
             apps inside the desktop app (Jasper, #proj-frontend:2f865f11). */}
-        {serverSlug ? (
+        {serverSlug && !raftInternal ? (
           <DropdownMenuItem onClick={openMobileApp} data-testid="help-menu-get-app">
             <Download aria-hidden="true" />
             {formatMessage({ id: "layout.leftRail.helpGetApp" })}
@@ -155,7 +158,7 @@ export function HelpMenu({
             ) : null}
           </DropdownMenuItem>
         ) : null}
-        {serverSlug ? (
+        {serverSlug && !raftInternal ? (
           <DropdownMenuItem onClick={openFeedback}>
             <FeedbackIcon aria-hidden="true" />
             {formatMessage({ id: "settings.about.feedbackTitle" })}

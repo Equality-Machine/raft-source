@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useDesktopDownloadView } from "../settings/DesktopDownloadOptions";
 import type { DesktopDownloadView } from "../settings/DesktopDownloadOptions";
 import type { DesktopTarget } from "../../utils/desktopDownload";
+import { useRaftInternal } from "../../store/raftInternal";
 
 export type DesktopFirstOffer = {
   view: DesktopDownloadView;
@@ -16,6 +17,8 @@ export type DesktopFirstOffer = {
 /** The offer's state for the computer step: whether it shows, and its two ways out (each also the step's action event). */
 export function useDesktopFirstOffer(onChoose?: (way: "download_app" | "install_myself") => void): DesktopFirstOffer {
   const view = useDesktopDownloadView();
+  // This fork: the internal Raft offers no Raft Desktop download; the computer step shows the commands (selfhost/README.md).
+  const raftInternal = useRaftInternal();
   const [commandInstead, setCommandInstead] = useState(false);
   const useCommand = useCallback(() => {
     setCommandInstead(true);
@@ -26,5 +29,5 @@ export function useDesktopFirstOffer(onChoose?: (way: "download_app" | "install_
     setWaiting(true);
     onChoose?.("download_app");
   }, [onChoose]);
-  return { view, offered: !commandInstead && !!view.recommended, waiting, downloaded, useCommand };
+  return { view, offered: !raftInternal && !commandInstead && !!view.recommended, waiting, downloaded, useCommand };
 }

@@ -6,6 +6,7 @@ import {
   type DisplayLocale,
 } from "@botiverse/raft-shared";
 import { getAppUrl } from "../config/appUrl";
+import { isRaftInternal } from "../config/raftInternal";
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const BRAND_NAME = "Raft";
@@ -30,8 +31,11 @@ export const APP_ADMIN_REVIEW_URL = "https://slock-internal-app-admin.botiverse.
 
 const SIMPLE_EMAIL_ADDRESS_PATTERN = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/u;
 
-export function parseAppReviewNotificationRecipients(raw: string | undefined | null): string[] {
+export function parseAppReviewNotificationRecipients(raw: string | undefined | null, raftInternal = isRaftInternal()): string[] {
   if (raw == null || raw.trim() === "") {
+    // This fork: the internal Raft mails no one at Raft by default; APP_REVIEW_NOTIFICATION_RECIPIENTS
+    // names its own admins (selfhost/README.md). Unset, the request is not mailed at all.
+    if (raftInternal) return [];
     return [...DEFAULT_APP_REVIEW_NOTIFICATION_RECIPIENTS];
   }
 
@@ -388,6 +392,8 @@ export async function sendAppReviewRequestEmail(
   input: AppReviewRequestEmailInput,
   options: Pick<SendEmailOptions, "idempotencyKey"> = {},
 ): Promise<string | null> {
+  // This fork: no recipients (the internal Raft without APP_REVIEW_NOTIFICATION_RECIPIENTS): nothing to send.
+  if (APP_REVIEW_NOTIFICATION_RECIPIENTS.length === 0) return null;
   const requestLabel = input.requestKind === "publish" ? "Public review" : "Offline review";
   const safeName = safeEmailSubjectText(input.appName) || "Unnamed app";
   return sendEmail(

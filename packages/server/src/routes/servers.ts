@@ -1289,7 +1289,9 @@ serverRouter.use("/:id/agent-context-view-grants", agentContextViewGrantRouter);
 // The assistant's WeChat bridge (behind assistant_wechat_v0): each person's own.
 // Mounted above the Guest gate below, so it refuses Guests itself (all but
 // Disconnect: assistantWeChat.ts).
-serverRouter.use("/:id/assistant/wechat", assistantWeChatRouter);
+// This fork: no WeChat assistant in the internal Raft (selfhost/README.md); the web reads the 404 as
+// "WeChat is not offered here" and shows no entry (assistant/wechatClient.ts).
+serverRouter.use("/:id/assistant/wechat", hiddenInRaftInternal, assistantWeChatRouter);
 // RFC 075 v4 "my assistant": each person's own assistant in this server.
 serverRouter.use("/:id/assistant", myAssistantRouter);
 

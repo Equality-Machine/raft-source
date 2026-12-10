@@ -105,6 +105,10 @@ services:
       # no plans or billing, Feishu sign-in with an admin's approval. RAFT_INTERNAL=off in raft.env
       # gives upstream's behavior back. migrate.mjs runs the fork's own steps only when it is on.
       RAFT_INTERNAL: ${RAFT_INTERNAL:-on}
+      # Raft's own lifecycle mail (a welcome series in its founder's voice, "get the mobile app"):
+      # not for the internal Raft. A value in raft.env turns one back on (dry_run, allowlist, all).
+      ONBOARDING_EMAIL_JOURNEY_MODE: ${ONBOARDING_EMAIL_JOURNEY_MODE:-disabled}
+      MOBILE_APP_EMAIL_JOURNEY_MODE: ${MOBILE_APP_EMAIL_JOURNEY_MODE:-disabled}
     volumes:
       - uploads:/var/lib/raft/uploads
     depends_on:
