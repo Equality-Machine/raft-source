@@ -77,6 +77,8 @@ const PHRASES = [
   "Home Screen", "Boring Gray", "Raft Yellow", "Microsoft Entra", "Slock Manual", "System Settings",
   "AppSumo Lifetime Pro",
   "Hacker News",
+  // This fork: the Raft License's attribution, word for word (fork.attribution.poweredBy).
+  "Raft Community Edition",
   // Key names, as the keyboard shortcuts panel spells them
   "Up Arrow", "Down Arrow", "Left Arrow", "Right Arrow", "Left Bracket", "Right Bracket", "Single Quote",
 ].map((phrase) => phrase.split(" "));

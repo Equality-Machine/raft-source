@@ -11,6 +11,7 @@ import { normalizeEmail } from "./emailNormalization";
 import { syncNewsletterSignup } from "./newsletterService";
 import { enqueueOnboardingEmailJourneyForUser } from "./onboardingEmailJourneyService";
 import { assertRegistrationEnabled } from "./registrationPolicy";
+import * as feishuAdmission from "./feishuAdmission";
 import type { SocialAuthProfile, SocialAuthProvider } from "./socialAuthService";
 import * as legalAcceptanceService from "./legalAcceptanceService";
 import { DEPRECATED_GRAVATAR_HASH, currentDate, isReservedHandle, nameValidationSentence, normalizeRailTabOrder, normalizeShortcutOverrides, validateHandle } from "@botiverse/raft-shared";
@@ -1175,9 +1176,14 @@ export async function findExistingSocialLoginUser(profile: SocialAuthProfile): P
 
   const [existingEmailUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, normalizedEmail));
   if (existingEmailUser) {
+    // This fork: the internal Raft links no account by its password here; the person asks an admin.
+    if (feishuAdmission.feishuAdmissionRequired()) feishuAdmission.refuseEmailConflict();
     throw new SocialEmailConflictError(existingEmailUser.id, profile.provider);
   }
 
+  // This fork: on the internal Raft a new account needs an admin's approval; without it the
+  // request is recorded and FeishuAdmissionError says to wait (services/feishuAdmission.ts).
+  await feishuAdmission.admitNewSocialAccount(profile);
   assertRegistrationEnabled();
   return null;
 }
@@ -1209,6 +1215,8 @@ export async function createSocialUser(
         }
 
         assertRegistrationEnabled();
+        // This fork: approved by an admin, checked again where the account is made.
+        await feishuAdmission.assertNewSocialAccountAdmittedTx(transaction, profile);
 
         const providerDisplayName = profile.displayName?.trim() || null;
         const nameSeed = providerDisplayName || normalizedEmail.split("@")[0] || "user";

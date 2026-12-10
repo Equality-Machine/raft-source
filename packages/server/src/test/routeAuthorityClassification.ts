@@ -103,7 +103,9 @@ export const DELEGABLE_NEVER_ROWS: Readonly<Record<HumanSessionBucket, number>> 
   // +1: POST /api/voice/dictation/feedback (#wg-call:#6: caller submits metrics/feedback for their own dictation session only, never delegable).
   // +1: POST /api/auth/reset-password/disconnect-preview (read only, by the emailed reset token: never delegable).
   // +1: a verified member discards their own draft upload on its originating server.
-  notAgentMachine: 310,
+  // +4: This fork: the internal Raft's Feishu admission writes (approve, reject, pre-allow an email, take it back;
+  // routes/feishuAdmissions.ts): who may make an account, an owner's or admin's own decision, never delegable.
+  notAgentMachine: 314,
   // -1: POST .../revoke-computer-key moved to cat1 (#15305: with `delete: true` it has DELETE's delete + disconnect effect).
   // +1: POST /api/agents/:id/migration/dismiss (closing a failed migration's card: never delegable).
   // +2: POST and DELETE /api/servers/:id/machines/:machineId/handover (hand over a Computer, #599 PR B: the
@@ -258,6 +260,8 @@ export const ROUTE_AUTHORITY_CLASSIFICATION: readonly RouteClassification[] = [
   { route: "DELETE /api/push/subscribe", bucket: "notAgentMachine", reason: "caller's own push / notification device registration" },
   { route: "DELETE /api/servers/:id", bucket: "notAgentMachine", reason: "owner soft-deletes the Server; no Agent/Machine/Computer rows written" },
   { route: "DELETE /api/servers/:id/invites/:inviteId", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
+  // This fork: the internal Raft's admission of Feishu sign-ins (routes/feishuAdmissions.ts).
+  { route: "DELETE /api/servers/:id/feishu-admissions/preallowed/:email", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
   { route: "DELETE /api/servers/:id/join-links/:linkId", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
   { route: "DELETE /api/servers/:id/machines/:machineId", bucket: "cat1", reason: "removeMachines or live attacher; deleteMachine fenced; Computer disconnect effect open in #93" },
   { route: "DELETE /api/servers/:id/machines/:machineId/workspaces/:directoryName", bucket: "cat3", reason: "orchestrator workspace delete only; #93 runtime command chain" },
@@ -604,6 +608,10 @@ export const ROUTE_AUTHORITY_CLASSIFICATION: readonly RouteClassification[] = [
   { route: "POST /api/servers", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
   { route: "POST /api/servers/:id/avatar", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
   { route: "POST /api/servers/:id/invites", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
+  // This fork: the internal Raft's admission of Feishu sign-ins (routes/feishuAdmissions.ts).
+  { route: "POST /api/servers/:id/feishu-admissions/:unionId/approve", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
+  { route: "POST /api/servers/:id/feishu-admissions/:unionId/reject", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
+  { route: "POST /api/servers/:id/feishu-admissions/preallowed", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
   { route: "POST /api/servers/:id/join-links", bucket: "notAgentMachine", reason: "Server settings, invites, join links, ordering" },
   { route: "POST /api/servers/:id/leave", bucket: "authorityTransition", reason: "self-removal: the DELETE on server_members that fenced writes linearize against" },
   { route: "POST /api/servers/:id/machines", bucket: "lineG", reason: "registerMachines capability only; removal/demotion race is #93 line G" },

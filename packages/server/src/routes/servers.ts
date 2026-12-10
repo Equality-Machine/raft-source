@@ -116,6 +116,7 @@ import { addTraceEvent, createTraceDbQueryTracer, errorClassOf, recordTraceEvent
 import { loadMachineRevocations } from "../services/computerRevocationRead";
 import { traceRouteFailure } from "../tracing/routeFailure";
 import { sendJsonServerError } from "./errorResponse";
+import { feishuAdmissionsRouter } from "./feishuAdmissions";
 import { refuseWithoutRecentSecondFactor } from "./secondFactor";
 import { refuse, RefusalError, refuseServiceError, sentenceQuoting, type RefusalInput } from "../lib/refusal";
 import { hiddenInRaftInternal } from "../middleware/hiddenInRaftInternal";
@@ -3154,6 +3155,10 @@ serverRouter.delete("/:id/members/:memberId", async (req, res) => {
 });
 
 // ── Invites ──
+
+// This fork: on the internal Raft, owners and admins answer Feishu sign-in requests here instead
+// (routes/feishuAdmissions.ts); 404 elsewhere.
+serverRouter.use("/:id/feishu-admissions", feishuAdmissionsRouter);
 
 // Create invite (admin/owner only)
 serverRouter.post("/:id/invites", async (req, res) => {

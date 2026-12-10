@@ -25,6 +25,21 @@ import SecondFactorSignInStep from "./SecondFactorSignInStep";
 import { readSecondFactorChallenge } from "./secondFactorSignIn";
 import type { SecondFactorChallenge } from "./secondFactorSignIn";
 
+// This fork: the internal Raft's admission of a new account (the server's services/feishuAdmission.ts)
+// comes back as a code, from the callback (`error=`) or from the completion's refusal.
+const ADMISSION_MESSAGE_IDS = {
+  feishu_admission_pending: "fork.admission.callback.pending",
+  feishu_admission_rejected: "fork.admission.callback.rejected",
+  feishu_admission_email_taken: "fork.admission.callback.emailTaken",
+  feishu_admission_closed: "fork.admission.callback.closed",
+} as const;
+
+type AdmissionCode = keyof typeof ADMISSION_MESSAGE_IDS;
+
+function admissionCodeOf(value: unknown): AdmissionCode | null {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(ADMISSION_MESSAGE_IDS, value) ? value as AdmissionCode : null;
+}
+
 function isSocialAuthProviderId(value: string | null): value is SocialAuthProviderId {
   return value === "google" || value === "github" || value === "apple" || value === "feishu";
 }
@@ -122,6 +137,7 @@ export default function SocialAuthCallbackPage() {
   const [needsLegalAcceptance, setNeedsLegalAcceptance] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [secondStep, setSecondStep] = useState<SocialSecondStep | null>(null);
+  const [admission, setAdmission] = useState<AdmissionCode | null>(null); // This fork
 
   const callbackParams = useMemo(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -140,6 +156,13 @@ export default function SocialAuthCallbackPage() {
     setFinishing(true);
     setError("");
     try {
+      // This fork: waiting for an admin, rejected, or an email another account has.
+      const admissionCode = admissionCodeOf(callbackParams.error);
+      if (admissionCode) {
+        setAdmission(admissionCode);
+        setError(formatMessage({ id: ADMISSION_MESSAGE_IDS[admissionCode] }));
+        return;
+      }
       if (callbackParams.error) {
         const pending = callbackParams.mode === "link" ? null : usePendingAccountLink.getState().pending;
         if (pending) {
@@ -249,6 +272,13 @@ export default function SocialAuthCallbackPage() {
         ));
         return;
       }
+      // This fork: the account's admission was withdrawn between the callback and here.
+      const admissionCode = admissionCodeOf(err?.response?.data?.code);
+      if (admissionCode) {
+        setAdmission(admissionCode);
+        setError(formatMessage({ id: ADMISSION_MESSAGE_IDS[admissionCode] }));
+        return;
+      }
       const errorCode = legalAcceptanceRefusalOf(err?.response?.data);
       if (errorCode) {
         setNeedsLegalAcceptance(true);
@@ -328,16 +358,19 @@ export default function SocialAuthCallbackPage() {
     <CenteredCardFrame>
       <div className="w-full">
         <AuthPageIntro
-          title={formatMessage(
-            { id: isLinkMode ? "pages.socialCallback.providerLinkTitle" : "pages.socialCallback.providerSignInTitle" },
-            { provider: getProviderLabel(callbackParams.provider, formatMessage) },
-          )}
+          title={admission === "feishu_admission_pending"
+            // This fork: a request sent is not a failure.
+            ? formatMessage({ id: "fork.admission.callback.pendingTitle" })
+            : formatMessage(
+              { id: isLinkMode ? "pages.socialCallback.providerLinkTitle" : "pages.socialCallback.providerSignInTitle" },
+              { provider: getProviderLabel(callbackParams.provider, formatMessage) },
+            )}
         />
         {needsLegalAcceptance ? (
           <LegalAcceptanceForm warning={error} busy={finishing} onContinue={handleFinishWithLegalAcceptance} />
         ) : error ? (
           <div className="stack-y-3">
-            <Banner intent="warning">
+            <Banner intent={admission === "feishu_admission_pending" ? "info" : "warning"}>
               {error}
             </Banner>
             <Button size="lg"

@@ -165,6 +165,7 @@ export default function ServerSwitcherMenu({
     switchOrCreate,
     canInviteHuman,
     inviteHuman,
+    inviteHumanLabel,
     dialogs,
   } = useServerSwitcher({ onClose, replace: navigationMode === "replace-with-home" });
   const dndSensors = useSensors(
@@ -239,7 +240,8 @@ export default function ServerSwitcherMenu({
           className={SWITCHER_ACTION_CLASS}
         >
           <UserPlus size={16} />
-          <span className="min-w-0 flex-1 text-left">{intl.formatMessage({ id: "layout.sidebar.inviteHuman" })}</span>
+          {/* This fork: "Add members" on the internal Raft (useServerSwitcher). */}
+          <span className="min-w-0 flex-1 text-left">{inviteHumanLabel}</span>
         </button>
       ) : null}
     </PopoverContent>

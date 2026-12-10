@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseExecutor } from "../db/index";
 import { userLegalAcceptances } from "../db/schema";
 import { CURRENT_LEGAL_ACCEPTANCE, currentDate } from "@botiverse/raft-shared";
+import { isRaftInternal } from "../config/raftInternal";
 
 export type LegalAcceptanceSource = "signup" | "oauth" | "invite";
 
@@ -61,10 +62,29 @@ export interface AcceptedLegalVersions {
   sawUsageDataNotice: boolean;
 }
 
+/**
+ * This fork: the internal Raft (config/raftInternal.ts) asks nobody to accept raft.build's Terms of
+ * Service and Privacy Policy, which are the hosted service's; an admin approves each new account
+ * instead (services/feishuAdmission.ts). What requireCurrentLegalAcceptance answers there: nothing
+ * is recorded for it (insertUserLegalAcceptance), and with no usage-data notice seen the new
+ * account shares no usage data.
+ */
+const LEGAL_ACCEPTANCE_WAIVED: AcceptedLegalVersions & { waived: true } = {
+  termsVersion: CURRENT_LEGAL_ACCEPTANCE.termsVersion,
+  privacyVersion: CURRENT_LEGAL_ACCEPTANCE.privacyVersion,
+  sawUsageDataNotice: false,
+  waived: true,
+};
+
+function isWaived(accepted: object): boolean {
+  return (accepted as { waived?: unknown }).waived === true;
+}
+
 export function requireCurrentLegalAcceptance(
   input: LegalAcceptanceInput | undefined,
   now: Date = currentDate(),
 ): AcceptedLegalVersions {
+  if (isRaftInternal()) return LEGAL_ACCEPTANCE_WAIVED; // This fork
   if (!input?.acceptTerms) {
     throw new LegalAcceptanceRequiredError();
   }
@@ -92,6 +112,7 @@ export async function insertUserLegalAcceptance(
   metadata: LegalAcceptanceMetadata = {},
   accepted: Pick<AcceptedLegalVersions, "termsVersion" | "privacyVersion"> = CURRENT_LEGAL_ACCEPTANCE,
 ) {
+  if (isWaived(accepted)) return; // This fork: nothing was accepted (LEGAL_ACCEPTANCE_WAIVED).
   await tx.insert(userLegalAcceptances).values({
     userId,
     // The versions this person actually agreed to, not merely the current ones.

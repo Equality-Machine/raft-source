@@ -25,6 +25,10 @@
 // no password sign-in or sign-up, no reset, no passkey, unless the operator
 // sets PASSWORD_LOGIN=on.
 //
+// This fork's internal Raft (RAFT_INTERNAL): a first sign-in makes no account until an
+// admin approves the person (services/feishuAdmission.ts), and an email that
+// already belongs to an account is not linked here: the person asks an admin.
+//
 // Nothing here creates a Human User Account by itself: signing in makes an
 // account in no server. A seat takes an admin's invite, or the operator's
 // AUTO_JOIN_SERVER_SLUG (services/autoJoinServer.ts), always under the Raft
@@ -143,7 +147,7 @@ export async function fetchFeishuProfile(accessToken: string): Promise<SocialAut
     console.warn(`[feishu] user_info has no email (fields: ${Object.keys(user).sort().join(",")}); using a placeholder address`);
     email = `${user.union_id}@${FEISHU_PLACEHOLDER_EMAIL_DOMAIN}`;
   }
-  return {
+  const profile: SocialAuthProfile & { feishuOpenId?: string | null } = {
     provider: "feishu",
     providerUserId: user.union_id,
     email,
@@ -152,5 +156,8 @@ export async function fetchFeishuProfile(accessToken: string): Promise<SocialAut
     emailVerified: true,
     displayName: user.name || user.en_name || null,
     avatarUrl: user.avatar_big || user.avatar_url || null,
+    // This fork: the person's id in this app, kept with an admission request (services/feishuAdmission.ts).
+    feishuOpenId: user.open_id || null,
   };
+  return profile;
 }

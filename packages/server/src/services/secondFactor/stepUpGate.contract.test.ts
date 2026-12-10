@@ -192,6 +192,9 @@ const EXEMPTIONS: Record<string, string> = {
   "POST /api/integrations/requests/:requestId/deny": "refuses an app's agent access request; grants nothing",
   "POST /api/server-connect-requests/:id/reject": "refuses a shared-channel connect request; grants nothing",
   "POST /api/server-connect-requests/:id/approve": "a Server admin connects a shared channel to another Server; no sign-in or credential",
+  // This fork: the internal Raft's Feishu sign-in requests (services/feishuAdmission.ts).
+  "POST /api/servers/:id/feishu-admissions/:unionId/approve": "a Server admin lets a Feishu sign-in make an account; nothing of the admin's own, no sign-in or credential",
+  "POST /api/servers/:id/feishu-admissions/:unionId/reject": "a Server admin turns a Feishu sign-in request away; no sign-in or credential",
   "POST /internal/artifacts-content/authorize": "the artifacts content service asks whether a viewer may read; grants nothing",
   "POST /api/integrations/clients/:clientId/link-preview-consent": "shares only the person's own Raft profile with an app installed here, for link previews; issues no credential",
   // App registration.

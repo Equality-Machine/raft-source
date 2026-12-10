@@ -74,7 +74,7 @@ describe("Feishu sign-in", () => {
     await assert.rejects(exchangeFeishuCode("used", REDIRECT), /20065.*code already used/);
   });
 
-  it("maps the profile: union_id, the enterprise email first, the name and big avatar", async () => {
+  it("maps the profile: union_id, the enterprise email first, the name, big avatar and open_id", async () => {
     stubFetch(jsonResponse({
       code: 0,
       data: {
@@ -95,6 +95,8 @@ describe("Feishu sign-in", () => {
       emailVerified: true,
       displayName: "张三",
       avatarUrl: "https://img.example/big.png",
+      // Kept with an admission request on the internal Raft (feishuAdmission.ts).
+      feishuOpenId: "ou_1",
     });
   });
 

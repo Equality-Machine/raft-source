@@ -157,6 +157,7 @@ export function MobileServerTab({ mobileTab }: { mobileTab: MobileTabId | null }
     switchOrCreate,
     canInviteHuman,
     inviteHuman,
+    inviteHumanLabel,
     dialogs,
   } = useServerSwitcher({ onClose: close, replace: true });
   const dndSensors = useSensors(
@@ -286,7 +287,8 @@ export function MobileServerTab({ mobileTab }: { mobileTab: MobileTabId | null }
                 {canInviteHuman ? (
                   <MobileNavServerPopoverRow data-testid="mobile-server-tab-invite" onClick={inviteHuman}>
                     <UserPlus />
-                    <MobileNavServerPopoverRowLabel>{formatMessage({ id: "layout.sidebar.inviteHuman" })}</MobileNavServerPopoverRowLabel>
+                    {/* This fork: "Add members" on the internal Raft (useServerSwitcher). */}
+                    <MobileNavServerPopoverRowLabel>{inviteHumanLabel}</MobileNavServerPopoverRowLabel>
                   </MobileNavServerPopoverRow>
                 ) : null}
               </MobileNavServerPopoverGroup>
