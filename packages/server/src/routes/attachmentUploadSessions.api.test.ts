@@ -757,6 +757,39 @@ test("disabled direct upload advertises the legacy-safe limit without applying t
   }
 });
 
+// This fork: the internal Raft (own Traefik, no Cloudflare body ceiling, LocalStorage without direct
+// upload) tells the browser its founder plan's full 200 MiB (services/attachmentUploadPolicy.ts).
+test("RAFT_INTERNAL=on: without direct upload the browser is told the plan's 200 MiB, not the 90 MiB Cloudflare margin", async () => {
+  const { setRaftInternalForTest } = await import("../config/raftInternal");
+  const previous = process.env.LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES;
+  delete process.env.LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES;
+  let app: Awaited<ReturnType<typeof openTestApp>> | undefined;
+  try {
+    app = await openTestApp("pglite://", 0, { humanActivityMuteFlagDefaultEnabled: true });
+    const fixture = await seedMemberFixture();
+    await getDb().update(servers).set({ plan: "founder" }).where(eq(servers.id, fixture.server.id));
+    const capabilities = async () => {
+      const res = await fetch(`${app!.baseUrl}/api/attachments/upload-capabilities`, { headers: fixture.headers });
+      assert.equal(res.status, 200);
+      return await json(res) as { directUploadEnabled: boolean; maxBytes: number };
+    };
+    setRaftInternalForTest(true);
+    assert.deepEqual(await capabilities().then(({ directUploadEnabled, maxBytes }) => ({ directUploadEnabled, maxBytes })), {
+      directUploadEnabled: false,
+      maxBytes: 200 * 1024 * 1024,
+    });
+    process.env.LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES = String(120 * 1024 * 1024);
+    assert.equal((await capabilities()).maxBytes, 120 * 1024 * 1024, "the operator's own cap");
+    setRaftInternalForTest(false);
+    assert.equal((await capabilities()).maxBytes, 90 * 1024 * 1024, "upstream's margin with the switch off, whatever the env says");
+  } finally {
+    setRaftInternalForTest(null);
+    await app?.close();
+    if (previous === undefined) delete process.env.LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES;
+    else process.env.LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES = previous;
+  }
+});
+
 test("disabled direct upload session mutation paths fail typed instead of reaching broad attachment routes", async ({ app }) => {
   const fixture = await seedMemberFixture();
   const create = await fetch(`${app.baseUrl}/api/attachments/upload-sessions`, {

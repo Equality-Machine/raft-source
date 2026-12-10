@@ -48,7 +48,8 @@ import {
 import {
   AppWebhookConfigError,
   decryptAppWebhookSigningSecret,
-  isPublicWebhookAddress,
+  // This fork: the public check plus the internal Raft's RAFT_INTERNAL_ALLOWED_HOSTS.
+  isAppWebhookDestinationAllowed,
 } from "./appWebhookConfigService";
 import { oauthClientIsUserManagedPredicate } from "./oauthClientManagementPolicy";
 import {
@@ -937,7 +938,8 @@ export async function postPublicHttps(input: Parameters<WebhookPost>[0]): Promis
   const sinceStart = () => Math.round(performance.now() - startedAt);
   const addresses = await lookup(hostname, { all: true, verbatim: true });
   const timing: WebhookPostTiming = { dnsMs: sinceStart(), socketReused: false };
-  if (addresses.length === 0 || addresses.some((entry) => !isPublicWebhookAddress(entry.address))) {
+  // This fork: or a private address RAFT_INTERNAL_ALLOWED_HOSTS lets this host reach (appWebhookConfigService).
+  if (addresses.length === 0 || addresses.some((entry) => !isAppWebhookDestinationAllowed(entry.address, hostname))) {
     throw new AppNotificationDeliveryError("Webhook host resolved to a private or special-use address");
   }
   const pinned = addresses[0];
@@ -979,7 +981,7 @@ export async function postPublicHttps(input: Parameters<WebhookPost>[0]): Promis
       socket.once("connect", () => { timing.connectMs = sinceStart(); });
       socket.once("secureConnect", () => { timing.tlsMs = sinceStart(); });
       socket.once("connect", () => {
-        if (!socket.remoteAddress || !isPublicWebhookAddress(socket.remoteAddress)) {
+        if (!socket.remoteAddress || !isAppWebhookDestinationAllowed(socket.remoteAddress, hostname)) {
           request.destroy(new Error("Webhook connection reached a non-public address"));
         }
       });

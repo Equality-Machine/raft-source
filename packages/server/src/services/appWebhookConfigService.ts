@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { BlockList, isIP } from "node:net";
+// This fork: the company's own hosts on its private network (RAFT_INTERNAL_ALLOWED_HOSTS).
+import { isInternalAllowedDestination } from "../config/internalAllowedHosts";
 import { currentDate } from "@botiverse/raft-shared";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../db/index";
@@ -125,6 +127,15 @@ export function isPublicWebhookAddress(address: string): boolean {
   return false;
 }
 
+/**
+ * This fork: a webhook-family connection's address check. Public, as upstream; or, on the internal
+ * Raft, an address RAFT_INTERNAL_ALLOWED_HOSTS lets `hostname` reach (config/internalAllowedHosts.ts).
+ * Used by app webhooks and the agent inbox push (postPublicHttps) and App link previews.
+ */
+export function isAppWebhookDestinationAllowed(address: string, hostname?: string | null): boolean {
+  return isPublicWebhookAddress(address) || isInternalAllowedDestination(hostname, address);
+}
+
 export function normalizeAppWebhookEndpoint(raw: unknown): string {
   if (typeof raw !== "string" || !raw.trim()) throw new AppWebhookConfigError("endpointUrl is required");
   let url: URL;
@@ -140,7 +151,7 @@ export function normalizeAppWebhookEndpoint(raw: unknown): string {
   if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost")) {
     throw new AppWebhookConfigError("endpointUrl must use a public host");
   }
-  if (isIP(hostname) && !isPublicWebhookAddress(hostname)) {
+  if (isIP(hostname) && !isAppWebhookDestinationAllowed(hostname, hostname)) {
     throw new AppWebhookConfigError("endpointUrl must not use a private or special-use address");
   }
   url.hash = "";

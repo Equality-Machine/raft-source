@@ -1,5 +1,7 @@
 import dns from "node:dns";
 import { BlockList, isIP } from "node:net";
+// This fork: the company's own MCP servers on its private network (RAFT_INTERNAL_ALLOWED_HOSTS).
+import { isInternalAllowedDestination, isInternalAllowedHostname } from "../config/internalAllowedHosts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { auth, UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -216,10 +218,13 @@ export function validateManagedMcpEndpoint(raw: string): URL {
     throw new ManagedMcpGatewayError("MCP endpoint must be an HTTPS URL without credentials or a fragment", "managed_mcp_endpoint_invalid");
   }
   const hostname = url.hostname.toLowerCase().replace(/\.$/u, "").replace(/^\[|\]$/gu, "");
-  if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || hostname.endsWith(".internal")) {
+  // This fork: a host the internal Raft's RAFT_INTERNAL_ALLOWED_HOSTS lists may be `*.internal` or
+  // `*.local`, and its address a private one (config/internalAllowedHosts.ts); never localhost.
+  const internalAllowed = isInternalAllowedHostname(hostname);
+  if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || (!internalAllowed && (hostname.endsWith(".local") || hostname.endsWith(".internal")))) {
     throw new ManagedMcpGatewayError("MCP endpoint host is not allowed", "managed_mcp_endpoint_blocked");
   }
-  if (isIP(hostname) && !isManagedMcpAddressAllowed(hostname)) {
+  if (isIP(hostname) && !isManagedMcpAddressAllowed(hostname) && !isInternalAllowedDestination(hostname, hostname)) {
     throw new ManagedMcpGatewayError("MCP endpoint address is not allowed", "managed_mcp_endpoint_blocked");
   }
   return url;
@@ -236,7 +241,8 @@ async function safeLookup(
       callback(Object.assign(new Error("MCP endpoint did not resolve to an address"), { code: "EACCES" }), "", 0);
       return;
     }
-    if (addresses.some(({ address }) => !isManagedMcpAddressAllowed(address))) {
+    // This fork: or an address the internal Raft's allowlist lets this host reach.
+    if (addresses.some(({ address }) => !isManagedMcpAddressAllowed(address) && !isInternalAllowedDestination(hostname, address))) {
       callback(new ManagedMcpLookupBlockedError(), "", 0);
       return;
     }

@@ -116,3 +116,35 @@ test('timeoutMs bounds the whole exchange (card actions pass 2.5 s; previews kee
   await assert.rejects(previewHttp('https://app.example/card-actions', '{}', 'a', { timeoutMs: 80, response: 'text' }), /timeout/);
   assert.ok(Date.now() - started < 2000);
 });
+// This fork: on the internal Raft, a host RAFT_INTERNAL_ALLOWED_HOSTS lists may answer from a private
+// address (config/internalAllowedHosts.ts); another host, or the switch off, is refused as before.
+test('preview transport reaches a private address only for a host the internal allowlist lists', async () => {
+  const { setRaftInternalForTest } = await import('../config/raftInternal');
+  const saved = process.env.RAFT_INTERNAL_ALLOWED_HOSTS;
+  process.env.RAFT_INTERNAL_ALLOWED_HOSTS = 'preview.corp.example';
+  try {
+    mocked.lookup.mockResolvedValue([{ address: '10.20.0.15', family: 4 }]);
+    mocked.request.mockImplementation((_options, onResponse) => {
+      const req = new EventEmitter() as EventEmitter & { end: () => void; destroy: (error?: Error) => void };
+      req.destroy = (error) => { if (error) req.emit('error', error); req.emit('close'); };
+      req.end = () => {
+        const res = new EventEmitter() as EventEmitter & { statusCode: number; headers: Record<string, string>; resume: () => void; destroy: () => void };
+        res.statusCode = 200; res.headers = { 'content-type': 'application/json' }; res.resume = () => {}; res.destroy = () => {};
+        onResponse(res);
+        res.emit('data', Buffer.from('{"ok":true}')); res.emit('end');
+      };
+      return req;
+    });
+    setRaftInternalForTest(true);
+    assert.deepEqual(await previewHttp('https://preview.corp.example/callback'), { ok: true });
+    assert.equal(mocked.request.mock.calls.length, 1);
+    await assert.rejects(previewHttp('https://other.corp.example/callback'), /unavailable/);
+    setRaftInternalForTest(false);
+    await assert.rejects(previewHttp('https://preview.corp.example/callback'), /unavailable/);
+    assert.equal(mocked.request.mock.calls.length, 1, 'no request for the refused ones');
+  } finally {
+    setRaftInternalForTest(null);
+    if (saved === undefined) delete process.env.RAFT_INTERNAL_ALLOWED_HOSTS;
+    else process.env.RAFT_INTERNAL_ALLOWED_HOSTS = saved;
+  }
+});

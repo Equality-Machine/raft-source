@@ -12,7 +12,13 @@
 // Messages' search_text is the exception: it is still built with the query
 // side (buildSearchText); moving it to the index side means recomputing
 // every message's search_text, a separate change.
+//
+// This fork: the internal Raft made that change. With RAFT_INTERNAL on,
+// buildSearchText is the index side, so 财务 finds 财务报告 in messages too;
+// selfhost/scripts/backfill-search-text.mjs recomputes the messages stored
+// before. Off, it is upstream's.
 import { cut, cut_for_search } from "jieba-wasm";
+import { isRaftInternal } from "../config/raftInternal";
 
 const INLINE_CODE_RE = /`([^`]+)`/g;
 const FENCED_CODE_RE = /```([\s\S]*?)```/g;
@@ -51,8 +57,10 @@ export function tokenizeSearchText(content: string): string[] {
 /**
  * Messages' search_text: the query side's words joined by spaces. Kept for
  * messages only (see the header); a new index uses buildSearchIndexText.
+ * This fork: on the internal Raft, the index side (buildSearchIndexText).
  */
 export function buildSearchText(content: string): string {
+  if (isRaftInternal()) return buildSearchIndexText(content);
   return tokenizeSearchText(content).join(" ");
 }
 

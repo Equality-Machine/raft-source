@@ -26,6 +26,8 @@ POSTGRES_PASSWORD=$(openssl rand -hex 24)
 # Let's Encrypt DNS-01 via Aliyun DNS; RAM user efflora-raft-dns01 (efflora-ai.com records only).
 ALICLOUD_ACCESS_KEY=$ALICLOUD_ACCESS_KEY
 ALICLOUD_SECRET_KEY=$ALICLOUD_SECRET_KEY
+# 飞书群机器人的 Webhook 地址：部署失败、备份失败时往群里发一条告警（autodeploy.sh、backup.sh）。
+#ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/...
 ENV
   echo "wrote $RAFT_HOME/raft.env"
 fi
@@ -35,6 +37,10 @@ if [ ! -f "$RAFT_HOME/server.env" ]; then
 JWT_SECRET=$(openssl rand -hex 32)
 # Encrypts agent secrets at rest. Losing it makes stored agent API keys unreadable: back it up.
 SLOCK_PROVIDER_CREDENTIAL_KEY=$(openssl rand -base64 32)
+# Encrypt Apps' Managed MCP credentials and webhook signing secrets at rest. Without them saving an
+# MCP credential or an App webhook fails (managed_mcp_credential_key_missing). Back them up too.
+SLOCK_MCP_CREDENTIAL_KEY=$(openssl rand -base64 32)
+RAFT_APP_WEBHOOK_ENCRYPTION_KEY=$(openssl rand -base64 32)
 # Send nothing to Raft's own services (traces, analytics, update checks, hosted logos).
 RAFT_PRIVACY_MODE=on
 DEPLOYMENT_ENV=selfhost
@@ -47,8 +53,21 @@ FROM_EMAIL=Raft <noreply@$HOST>
 #PASSWORD_LOGIN=on
 # 每个登录的人都自动加入这个工作区（填工作区的 slug，比如 efflora）。
 #AUTO_JOIN_SERVER_SLUG=
+# 用飞书机器人发通知卡片（README「飞书机器人通知」）。
+#FEISHU_BOT_NOTIFICATIONS=on
+# 允许 Apps 的 MCP Server、Webhook 访问的公司内网主机（逗号分隔的主机名或 IP，README「内网主机白名单」）。
+#RAFT_INTERNAL_ALLOWED_HOSTS=
 ENV
   echo "wrote $RAFT_HOME/server.env"
+else
+  # An older server.env is kept as it is; say what it lacks (selfhost/README.md「组成」).
+  for key in SLOCK_MCP_CREDENTIAL_KEY RAFT_APP_WEBHOOK_ENCRYPTION_KEY; do
+    if ! grep -q "^$key=." "$RAFT_HOME/server.env"; then
+      echo "NOTICE: $RAFT_HOME/server.env has no $key; Apps' MCP credentials and webhooks need it." >&2
+      echo "        add it:  echo \"$key=\$(openssl rand -base64 32)\" >> $RAFT_HOME/server.env" >&2
+      echo "        then recreate the server container (README「常用操作」)." >&2
+    fi
+  done
 fi
 umask 022
 

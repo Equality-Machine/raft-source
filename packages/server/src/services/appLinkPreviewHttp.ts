@@ -2,7 +2,9 @@ import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { publicPreviewUrl } from "@botiverse/raft-shared/src/appLinkPreview";
-import { isPublicWebhookAddress } from "./appWebhookConfigService";
+// This fork: isAppWebhookDestinationAllowed, the public check plus the internal Raft's
+// RAFT_INTERNAL_ALLOWED_HOSTS (config/internalAllowedHosts.ts).
+import { isAppWebhookDestinationAllowed } from "./appWebhookConfigService";
 import { createAppWebhookPinnedLookup } from "./appNotificationDeliveryService";
 import { hasControlCharacterKey } from "../lib/strictJson";
 
@@ -56,7 +58,7 @@ export const previewHttp: PreviewHttp = async (raw, body, assertion, options = {
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Preview DNS timeout")), budgetMs); }),
     ]).finally(() => clearTimeout(timer));
   } catch { throw new PreviewNotSentError("Preview host unavailable"); }
-  if (!addresses.length || addresses.some((entry) => !isPublicWebhookAddress(entry.address)) || Date.now() >= deadline) throw new PreviewNotSentError("Preview host unavailable");
+  if (!addresses.length || addresses.some((entry) => !isAppWebhookDestinationAllowed(entry.address, url.hostname)) || Date.now() >= deadline) throw new PreviewNotSentError("Preview host unavailable");
   return new Promise((resolve, reject) => {
     const req = request({
       protocol: "https:", hostname: url.hostname, port: 443, path: url.pathname + url.search,
@@ -86,7 +88,7 @@ export const previewHttp: PreviewHttp = async (raw, body, assertion, options = {
     req.on("error", reject);
     req.once("close", () => clearTimeout(timeout));
     req.on("socket", (socket) => socket.once("connect", () => {
-      if (!socket.remoteAddress || !isPublicWebhookAddress(socket.remoteAddress)) req.destroy(new Error("Preview connection unavailable"));
+      if (!socket.remoteAddress || !isAppWebhookDestinationAllowed(socket.remoteAddress, url.hostname)) req.destroy(new Error("Preview connection unavailable"));
     }));
     req.end(body);
   });

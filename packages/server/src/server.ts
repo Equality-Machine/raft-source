@@ -137,6 +137,7 @@ import { createServerTracerFromEnv } from "./tracing/serverTracer";
 import { initPrivacyModeFromEnv } from "./config/privacyMode";
 import { isRaftInternal } from "./config/raftInternal";
 import { feishuTenantKeyStartupWarning } from "./services/feishuAuth";
+import { internalAllowedHostsStartupNote } from "./config/internalAllowedHosts";
 import { flushProductEventsBeforeExit, startProductEventIngestSummary } from "./services/productEventIngestSummary";
 import { productScopeDbStore } from "./services/productEventScopeDbWriter";
 import { startContinuousCpuProfilerFromEnv, stopContinuousCpuProfiler } from "./tracing/continuousCpuProfiler";
@@ -494,6 +495,9 @@ async function bootstrap() {
   // This fork: Feishu sign-in on the internal Raft without FEISHU_TENANT_KEY is said loudly (services/feishuAuth.ts).
   const feishuTenantKeyWarning = feishuTenantKeyStartupWarning();
   if (feishuTenantKeyWarning) console.warn(`\n${"!".repeat(80)}\n${feishuTenantKeyWarning}\n${"!".repeat(80)}\n`);
+  // This fork: which private-network hosts RAFT_INTERNAL_ALLOWED_HOSTS lets through, and what it ignored.
+  const internalAllowedHostsNote = internalAllowedHostsStartupNote();
+  if (internalAllowedHostsNote) console.log(internalAllowedHostsNote);
   // Hosted Cindy is briefed when her workspace import lands, not on machine:ready-accepted.
   if (!raftInternal) registerHostedCindyTriggers({ io, orchestrator: agentOrchestrator, trigger: triggerOwnerOnboardingOnAgentActivation, tracer: serverTracer.tracer });
   // A hosted Cindy has no computer to fire her Day-2 recap; the server does.

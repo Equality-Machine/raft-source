@@ -109,6 +109,12 @@ services:
       # not for the internal Raft. A value in raft.env turns one back on (dry_run, allowlist, all).
       ONBOARDING_EMAIL_JOURNEY_MODE: ${ONBOARDING_EMAIL_JOURNEY_MODE:-disabled}
       MOBILE_APP_EMAIL_JOURNEY_MODE: ${MOBILE_APP_EMAIL_JOURNEY_MODE:-disabled}
+      # Nothing to Raft's own services (traces, analytics, update checks, hosted logos), even with a
+      # server.env that lacks it: a value here wins over server.env. To change it, set it in raft.env.
+      # The rest of this fork's optional settings (FEISHU_BOT_NOTIFICATIONS, RAFT_INTERNAL_ALLOWED_HOSTS,
+      # LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES) stay in server.env, so they are not listed here: an
+      # entry here, even an empty one, would override server.env's.
+      RAFT_PRIVACY_MODE: ${RAFT_PRIVACY_MODE:-on}
     volumes:
       - uploads:/var/lib/raft/uploads
     depends_on:

@@ -44,12 +44,25 @@ dell3 上的目录：
 | 路径 | 内容 |
 |---|---|
 | `/data/raft/src` | 部署用的代码，停在当前部署的提交上，别在这里改代码 |
-| `/data/raft/raft.env` | compose 用的配置：域名、Postgres 密码、DNS 钥匙 |
-| `/data/raft/server.env` | server 进程用的密钥：JWT、agent 密钥加密 key |
+| `/data/raft/raft.env` | compose 用的配置：域名、Postgres 密码、DNS 钥匙；可选的告警地址和备份选项（见「备份和告警」） |
+| `/data/raft/server.env` | server 进程用的密钥和配置：JWT、三把加密 key（见下）、飞书等 |
 | `/data/raft/state` | 部署状态和日志 |
-| `/data/raft/backups` | 每晚 04:30（北京时间）的 Postgres 备份，保留 14 天 |
+| `/data/raft/backups` | 每晚 04:30（北京时间）的 Postgres 备份和附件打包，保留 14 天 |
 
-两个 env 文件只存在 dell3 上，不进 git。`SLOCK_PROVIDER_CREDENTIAL_KEY` 丢了的话，已保存的 agent API key 就解不开了，要另外备份一份。
+两个 env 文件只存在 dell3 上，不进 git。`server.env` 里有三把加密 key，丢了哪把，对应的数据就解不开了，要另外备份一份：
+
+- `SLOCK_PROVIDER_CREDENTIAL_KEY`：Agent 的模型 API key。
+- `SLOCK_MCP_CREDENTIAL_KEY`：Apps 里 MCP Server 的凭证。没有它，保存 MCP 凭证会报 `managed_mcp_credential_key_missing`。
+- `RAFT_APP_WEBHOOK_ENCRYPTION_KEY`：App Webhook 的签名密钥。
+
+`install.sh` 新生成 `server.env` 时三把都会生成。之前装的 `server.env` 不会被覆盖（再跑 `install.sh` 只会提示缺了哪把），要手动补上，然后重建 server：
+
+```bash
+grep -q '^SLOCK_MCP_CREDENTIAL_KEY=' /data/raft/server.env || echo "SLOCK_MCP_CREDENTIAL_KEY=$(openssl rand -base64 32)" >> /data/raft/server.env
+grep -q '^RAFT_APP_WEBHOOK_ENCRYPTION_KEY=' /data/raft/server.env || echo "RAFT_APP_WEBHOOK_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> /data/raft/server.env
+```
+
+隐私模式（`RAFT_PRIVACY_MODE`，不给 Raft 官方发遥测、trace、版本检查，不加载官方托管的图标）由 `compose.yaml` 直接设成 `on`，`server.env` 里漏了也不会关。确实要改，写在 `raft.env` 里。
 
 ## 常用操作（在 dell3 上，用 dell3 用户）
 
@@ -66,6 +79,35 @@ rm /data/raft/state/failed_sha          # 让定时任务重试上次失败的�
 ```
 
 暂停自动部署：`crontab -e`，注释掉 `raft-selfhost` 那几行。
+
+## 备份和告警
+
+`/data/raft/bin/backup.sh` 每晚 04:30（北京时间）由 cron 运行，日志在 `/data/raft/state/logs/backup.log`，备份文件只有 `dell3` 用户能读：
+
+- `slock-YYYY-MM-DD.dump`：整个 Postgres（`pg_dump -Fc`）。dump 是空的就算失败，不会覆盖之前的好备份。
+- `uploads-YYYY-MM-DD.tar.gz`：附件卷 `raft_uploads`。用一个临时容器只读挂载这个卷来打包（默认用本机已有的 `redis:7-alpine` 镜像）。
+- 两种文件都保留 14 天。RisingWave 不用备份，部署时能从 Postgres 重建。
+
+可选设置写在 `/data/raft/raft.env`（cron 不带环境变量，脚本从这里读，不会 `source` 它）：
+
+| 变量 | 作用 |
+|---|---|
+| `BACKUP_INCLUDE_UPLOADS=0` | 不打包附件 |
+| `RAFT_UPLOADS_VOLUME=...` | 附件卷不叫 `raft_uploads` 时填实际的名字 |
+| `BACKUP_OFFSITE_RSYNC=user@nas:/backup/raft/` | 备份完再 `rsync -az` 一份到别处。`dell3` 用户要能免密 ssh 过去。不带 `--delete`，对面自己清理旧文件 |
+| `ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/...` | 飞书群机器人的 Webhook 地址。备份失败、自动部署失败（每个提交只报一次）时往群里发一行，部署恢复后也发一行 |
+
+飞书群机器人：在群设置里添加「自定义机器人」，复制 Webhook 地址。安全设置选「自定义关键词」填 `Raft`（每条告警都以 `[Raft]` 开头），或者不设；**不要选「签名校验」**，脚本不签名，消息会被拒。
+
+恢复：
+
+```bash
+docker exec -i raft-postgres-1 pg_restore -U postgres -d slock --clean < /data/raft/backups/slock-YYYY-MM-DD.dump
+rc stop server   # 先停 server，再恢复附件
+docker run --rm -v raft_uploads:/data -v /data/raft/backups:/backup:ro redis:7-alpine \
+  tar -xzf /backup/uploads-YYYY-MM-DD.tar.gz -C /data
+rc up -d server
+```
 
 ## 访问不了？（电脑开着 Clash 的 TUN 模式）
 
@@ -138,11 +180,13 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 - `raft-agent` 没有 sudo，也不在 docker 组。
 - `/data/raft` 里的配置和数据库备份，`raft-agent` 读不到。
 - 防火墙只拦 `raft-agent` 自己发起的连接：
-  - 拦：容器和集群网段（10/8、172.16/12）；本机的 Postgres、RisingWave、containerd、Clash 等端口。
-  - 不拦：Raft 本身（127.0.0.1:443）和外网。
-- 它所有进程合计最多用 16G 内存、16 个核。
+  - 拦：容器和集群网段（10/8、172.16/12）；链路本地地址 169.254/16（云服务器的元数据服务在这里）；运营商级 NAT 地址 100.64/10；本机的 Postgres、RisingWave、containerd、Clash 等端口（IPv4 和 IPv6 的回环地址都拦，IPv6 要有 `ip6tables`）。
+  - 可选：`BLOCKED_LAN_CIDRS=192.168.0.0/16` 连办公室局域网也拦。默认不拦，因为 dell3 本身在 `192.168.101.0/24`，Agent 可能要用局域网里的 DNS 或代理。设了以后，`/etc/resolv.conf` 里落在这些网段的 DNS 服务器仍然放行 53 端口。
+  - 不拦：Raft 本身（127.0.0.1:443）和外网（dell3 的 Clash fake-ip 用的 198.18/15 也不拦）。
+  - 如果 dell3 上有地址落在 100.64/10（比如装了 Tailscale，或 Clash 的 TUN 用了这个段），拦了以后 `raft-agent` 就到不了那里，脚本会打一行警告。
+- 它所有进程合计最多用 16G 内存、16 个核、2048 个进程（`AGENT_TASKS_MAX`）。
 
-这些都由 `selfhost/bin/setup-agent-host.sh` 设置。用 root 执行一次即可，重复执行也没问题。它还会在 `/etc/hosts` 里把 `raft.efflora-ai.com` 指向 127.0.0.1，因为 dell3 自己的 Clash 会把这个域名解析成一个连不上的假地址。
+这些都由 `selfhost/bin/setup-agent-host.sh` 设置。用 root 执行一次即可，重复执行也没问题；**脚本改了以后要在 dell3 上用 root 再跑一次**，自动部署不会替你跑（`sudo bash /data/raft/src/selfhost/bin/setup-agent-host.sh`，要拦局域网就在前面加 `BLOCKED_LAN_CIDRS=...`）。它还会在 `/etc/hosts` 里把 `raft.efflora-ai.com` 指向 127.0.0.1，因为 dell3 自己的 Clash 会把这个域名解析成一个连不上的假地址。
 
 装电脑（以 `raft-agent` 身份执行，只需一次）：
 
@@ -165,9 +209,47 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 - 最省事的运行方式是「Built-in」：选一个模型服务商，填它的 API Key。
 - 用 Claude Code、Codex 之类，要先在 dell3 上以 `raft-agent` 身份安装并登录。
 
+## 中文搜索
+
+内部版的消息搜索用 jieba 的搜索模式给消息建索引（`packages/server/src/services/searchTokenizer.ts`）：一个复合词连同它里面的词一起存，搜「财务」能搜到写着「财务报告」的消息。上游只存整词，所以搜不到。
+
+新发和编辑过的消息自动用新索引。之前存的消息要跑一次回填（在 dell3 上，用 dell3 用户，命令和「常用操作」一样先 `export`、`alias`）：
+
+```bash
+cd /data/raft/src/selfhost
+rc run --rm --no-deps -T -v "$PWD/scripts:/selfhost:ro" server \
+  node --import @oxc-node/core/register /selfhost/backfill-search-text.mjs --dry-run   # 先看会改多少条
+rc run --rm --no-deps -T -v "$PWD/scripts:/selfhost:ro" server \
+  node --import @oxc-node/core/register /selfhost/backfill-search-text.mjs
+```
+
+- 按消息 id 分批处理（`--batch-size`，默认 500），可以随时中断，重跑也没关系：已经更新过的消息会跳过。
+- 只改按旧方式生成的索引文本。别的来源写的文本（外部消息的原文、撤回消息的空文本）和已删除的消息都不动。
+- 每改一条消息，RisingWave 都会通过 CDC 收到一次更新。消息很多时可以加 `--pause-ms 200`，让每批之间停一下。
+- `RAFT_INTERNAL` 关着时脚本什么都不做。
+
+## Apps 的 MCP 和 Webhook
+
+Apps 里的 MCP Server 凭证和 App Webhook 的签名密钥要用 `server.env` 里的 `SLOCK_MCP_CREDENTIAL_KEY` 和 `RAFT_APP_WEBHOOK_ENCRYPTION_KEY` 加密（见「组成」）。
+
+### 内网主机白名单
+
+为了防 SSRF，Raft 不会去连私有地址：MCP Server、App Webhook、Agent 收件箱推送、App 链接预览都只能连公网 HTTPS 地址。公司内网的服务要放行时，在 `server.env` 里列出来，然后重建 server：
+
+```
+RAFT_INTERNAL_ALLOWED_HOSTS=mcp.corp.example,10.20.0.15
+```
+
+- 逗号分隔的主机名或 IP，按原样精确匹配，不区分大小写。不支持通配符、端口和网段。
+- 列出的主机名可以解析到私有地址，也可以是 `*.internal`、`*.local` 这样的名字。列出的 IP 本身可以直接连。
+- 不管列不列，回环（127/8、::1）、链路本地（169.254/16，元数据服务）、组播、保留地址，以及能绕到这些地址的 IPv6 形式（NAT64、6to4）都不放行，`localhost` 也不行。写了这些会被忽略，server 启动时日志里会说明。
+- 只在 `RAFT_INTERNAL=on` 时生效，默认是空的，什么都不放行。
+- 列出的地址仍然要用 HTTPS，并且证书要能验证。
+- 如果公网的 MCP 地址在 server 容器里被 Clash fake-ip 解析成了 `198.18.x.x`，也会被当成私有地址拦下。这种情况下可以把那个主机名加进来，或者让 Clash 不接管容器的 DNS。
+
 ## 内部定制（RAFT_INTERNAL）
 
-这套 Raft 只给公司内部用，在上游的基础上做了定制。方案见 PR-A 到 PR-D 的说明，原则是**关入口，不删内核**：上游每 1–2 周发一次整仓快照，硬删的话每次合并都要重修编译。
+这套 Raft 只给公司内部用，在上游的基础上做了定制。方案见 PR-A 到 PR-F 的说明，原则是**关入口，不删内核**：上游每 1–2 周发一次整仓快照，硬删的话每次合并都要重修编译。
 
 - **开关**：`compose.yaml` 给 server 设了 `RAFT_INTERNAL=on`。在 `raft.env` 里写 `RAFT_INTERNAL=off` 就回到上游的行为。服务端的判断在 `packages/server/src/config/raftInternal.ts`；网页从 `/api/public/client-config` 的 `raftInternal` 字段读，见 `packages/web/src/store/raftInternal.ts`。
 - **标注**：fork 改过的每一处上游代码都带 `This fork` 注释。合并上游时 `git grep -n "This fork"` 就能找到所有改动点。
@@ -233,7 +315,7 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 ## 已知限制
 
 - 整个部署最多 100 个人类账号（本 fork 把上游的 5 调高了），不能开放自助注册。内部版只有管理员批准过的飞书账号能开账号（见「飞书登录要管理员批准」）；第 101 个人加入任何工作区时也会被代码拒绝。
-- 单个文件最大 200MB（`founder` 档的上限，见「套餐和计费」）。
+- 单个文件最大 200MB（`founder` 档的上限，见「套餐和计费」）。这里用的是本地存储，没有直传，网页上传都经过 server。上游为 Cloudflare 留的 90MB 余量，内部版已经放开到 200MB；`server.env` 里的 `LEGACY_ATTACHMENT_SAFE_LIMIT_BYTES` 可以调低（字节数，1MB 到 200MB）。上传时整个文件都在 server 内存里，一次最多 10 个文件。
 - Artifacts 功能依赖 Cloudflare，这里是关闭的。
 - 没有接邮件服务，验证和邀请链接只在 server 日志里，见上面的命令。
 
