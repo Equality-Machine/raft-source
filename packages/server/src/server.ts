@@ -135,6 +135,7 @@ import { initRedis, shutdownRedis } from "./redis";
 import { configureMetricsDeploymentIdentity, startMetricsServer } from "./metrics";
 import { createServerTracerFromEnv } from "./tracing/serverTracer";
 import { initPrivacyModeFromEnv } from "./config/privacyMode";
+import { isRaftInternal } from "./config/raftInternal";
 import { flushProductEventsBeforeExit, startProductEventIngestSummary } from "./services/productEventIngestSummary";
 import { productScopeDbStore } from "./services/productEventScopeDbWriter";
 import { startContinuousCpuProfilerFromEnv, stopContinuousCpuProfiler } from "./tracing/continuousCpuProfiler";
@@ -497,6 +498,13 @@ async function bootstrap() {
 
   // Hourly maintenance — downgrade enforcement + webhook event cleanup
   const runMaintenance = () => {
+    // This fork: no plans or billing on the internal Raft (config/raftInternal.ts). Every Server
+    // is on the internal founder plan, so nothing is downgraded, frozen or reminded, and there is
+    // no Stripe or prepaid time to re-read.
+    if (!isRaftInternal()) runBillingMaintenance();
+    runOtherMaintenance();
+  };
+  const runBillingMaintenance = () => {
     runBackgroundWork(
       "server.background.maintenance",
       { site: "enforce_downgrade_limits" },
@@ -552,6 +560,8 @@ async function bootstrap() {
     ).catch((err) => {
       console.error("[Slock] Webhook event cleanup failed:", err);
     });
+  };
+  const runOtherMaintenance = () => {
     // Expired sessions, replay receipts and refresh-token lineage rows
     // (`session_token_predecessors`) are only bounded by this sweep.
     runBackgroundWork(
@@ -848,7 +858,8 @@ async function bootstrap() {
   const appNotificationDeliveryWorker = startAppNotificationDeliveryWorker({ tracer: serverTracer.tracer });
   // Rechecks idle and suspended App link preview domain proofs every 15 minutes.
   const appLinkPreviewRecheckWorker = startAppLinkPreviewRecheckWorker({ tracer: serverTracer.tracer });
-  const appSumoReconciliationWorker = startAppSumoReconciliationWorker();
+  // This fork: no AppSumo on the internal Raft.
+  const appSumoReconciliationWorker = isRaftInternal() ? { stop: async () => {} } : startAppSumoReconciliationWorker();
   // `product_feedback:unread` pushes (and `product_feedback:app_unread` for
   // each mobile source's app): one run a minute per app across replicas reads
   // the Hands reporter change feed and pushes a reporter's unread total when a
@@ -888,7 +899,8 @@ async function bootstrap() {
   // a closing orchestrator and database.
   const firstPartyAppJobs = startFirstPartyAppIntervalJobs(agentOrchestrator);
   // Seat requests open longer than 7 days end, and what they held is cleared (task #10).
-  const seatRequestExpiryWorker = startSeatRequestExpiryWorker(io, agentOrchestrator);
+  // This fork: no seat requests on the internal Raft (no seats to buy).
+  const seatRequestExpiryWorker = isRaftInternal() ? { stop: () => {} } : startSeatRequestExpiryWorker(io, agentOrchestrator);
   // Question cards past their expiresAt end as expired, and each agent is told (question-card spec §4.4);
   // other agents' cards past their 30 days are announced to their agents once (sweepExpiredActionCards).
   const questionCardExpiryWorker = startQuestionCardExpiryWorker(io, agentOrchestrator);

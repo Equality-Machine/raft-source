@@ -19,6 +19,7 @@ import api from "../api/client";
 import { setArtifactsEmbedOrigin } from "./artifactsEmbedOrigin";
 import { setRaftAppHosts } from "./raftAppHosts";
 import { setPrivacyMode } from "./privacyMode";
+import { setRaftInternal } from "./raftInternal";
 
 /** The answer as the server sends it; each field is checked again by its store. */
 type PublicClientConfigResponse = {
@@ -28,6 +29,8 @@ type PublicClientConfigResponse = {
   privacyMode?: boolean;
   /** Where a public Artifact's embed page is served (`<origin>/pt_<uuid>`); null or absent: embeds are off. */
   artifactsEmbedOrigin?: string | null;
+  /** This fork: RAFT_INTERNAL, present (true) only when on (store/raftInternal.ts). */
+  raftInternal?: boolean;
 };
 
 let clientConfigRead: Promise<void> | null = null;
@@ -43,6 +46,8 @@ export function loadClientConfig(): Promise<void> {
       setPrivacyMode(data?.privacyMode);
       setRaftAppHosts(data?.appHosts);
       setArtifactsEmbedOrigin(data?.artifactsEmbedOrigin);
+      // This fork: only an answer decides it; a failed read keeps what this device remembered.
+      setRaftInternal(data?.raftInternal);
     })
     .catch(() => {
       // Off the network, non-2xx, timed out or an odd answer: the stores keep

@@ -26,7 +26,7 @@ git fetch upstream && git checkout main && git merge upstream/main
 git push origin main      # 推上去后 CI 会跑，dell3 也会自动部署
 ```
 
-上游文件里我们只改了一处：`.github/workflows/close-external-prs.yml` 的 `if` 条件，让它只在上游仓库里关 PR，不然它会把我们自己的 PR 也关掉。合并时如果这个文件冲突，保留我们这一行。
+上游文件里我们改过的地方都带 `This fork` 注释（见下面「内部定制」），合并冲突时用 `git grep -n "This fork"` 核对每一处都还在。另外 `.github/workflows/close-external-prs.yml` 的 `if` 条件也改过，让它只在上游仓库里关 PR，不然它会把我们自己的 PR 也关掉。合并时如果这个文件冲突，保留我们这一行。
 
 ## 组成
 
@@ -148,10 +148,42 @@ Agent 在电脑上能执行任意命令，所以它跑在单独的用户 `raft-a
 - 最省事的运行方式是「Built-in」：选一个模型服务商，填它的 API Key。
 - 用 Claude Code、Codex 之类，要先在 dell3 上以 `raft-agent` 身份安装并登录。
 
+## 内部定制（RAFT_INTERNAL）
+
+这套 Raft 只给公司内部用，在上游的基础上做了定制。方案见 PR-A 到 PR-D 的说明，原则是**关入口，不删内核**：上游每 1–2 周发一次整仓快照，硬删的话每次合并都要重修编译。
+
+- **开关**：`compose.yaml` 给 server 设了 `RAFT_INTERNAL=on`。在 `raft.env` 里写 `RAFT_INTERNAL=off` 就回到上游的行为。服务端的判断在 `packages/server/src/config/raftInternal.ts`；网页从 `/api/public/client-config` 的 `raftInternal` 字段读，见 `packages/web/src/store/raftInternal.ts`。
+- **标注**：fork 改过的每一处上游代码都带 `This fork` 注释。合并上游时 `git grep -n "This fork"` 就能找到所有改动点。
+- **数据库**：fork 自己的数据改动不加 drizzle 迁移（上游编号还在涨，迟早撞号），而是放在 `scripts/fork-steps/*.sql`。`migrate.mjs` 跑完上游的迁移后按文件名顺序执行它们，每次部署都跑，所以每一步都要能重复执行。
+- **多语言词条**：删掉的界面留下的词条不删，免得每次改 9 个语言文件。
+- **整块删掉的模块**：连同它的测试和 `packages/web/scripts/module-shape-baseline` 里的基线一起删。
+
+### 套餐和计费
+
+没有订阅、付费和免费版的限制。
+
+- **数据**：`scripts/fork-steps/10-servers-founder-plan.sql` 每次部署都把所有服务器设成 `founder` 档。这是厂商自用的内部档，没有任何限制：历史记录不限（人和 Agent 都能看到 30 天以前的消息）、没有每月上传额度、单个文件最大 200MB、Agent 可以迁移到别的电脑、频道不会被冻结、Pro 主题可以用。`founder` 的优先级高于订阅、AppSumo 和预付，不会被它们覆盖。
+- **服务端**：Stripe 和 AppSumo 的 webhook、AppSumo 兑换、席位申请，以及 `/api/billing` 下除了 `GET /subscription`、`GET /pricing` 以外的所有路由，都按没挂载处理，返回和不存在的地址一样的 404（`packages/server/src/middleware/hiddenInRaftInternal.ts`）。留下的这两个是只读接口，网页在计费以外的地方也会读。降级、预付到期、订阅同步、频道冻结、Stripe webhook 清理这几个后台任务，以及 AppSumo 对账、席位申请过期这两个 worker 都不再启动。新服务器引导里没有 Pro 那一步。
+- **网页**：「方案与计费」页整个删掉了，指向它的链接会打开「账号」页。AppSumo 兑换页和 App 的升级链接（`/servers/:id/upgrade`）也删了。升级弹窗和席位弹窗不再挂载。
+- **保留的**：`components/billing/*` 里其他代码还在引用的组件（加席位、服务器升级弹窗等）、历史记录被隐藏的提示、各处的升级按钮都留着。设成 `founder` 后它们不会出现，删掉的话改动会扩散到几十个上游文件。计费相关的表、列和 `planService.ts`（里面有全服务端在用的锁）也不动。
+- **验证**：`SELECT plan FROM servers` 应该全是 `founder`。
+
+### 只有一个服务器
+
+（待补）
+
+### 飞书登录要管理员批准
+
+（待补）
+
+### 官方云服务的入口
+
+（待补）
+
 ## 已知限制
 
 - License 规定最多 5 个人类账号，不能开放自助注册。代码本身不拦注册，但第 6 个人加入任何工作区时会被代码拒绝。所以注册链接不要外传，账号由管理员邀请。
-- 所有工作区都是免费套餐：30 天前的消息看不到，上传每月 100MB、单个文件 50MB。升级在代码里只能走 Stripe。
+- 单个文件最大 200MB（`founder` 档的上限，见「套餐和计费」）。
 - Artifacts 功能依赖 Cloudflare，这里是关闭的。
 - 没有接邮件服务，验证和邀请链接只在 server 日志里，见上面的命令。
 

@@ -31,8 +31,6 @@ export const loadExternalInvitePage = sharedModule(() => import("./ExternalInvit
 export const loadExternalInviteLandingPage = sharedModule(() => import("./ExternalInviteLandingPage").then((module) => ({ default: module.ExternalInviteLandingPage })));
 export const loadServerConnectRequestPage = sharedModule(() => import("./ServerConnectRequestPage"));
 export const loadAgentConnectionCallbackPage = sharedModule(() => import("./AgentConnectionCallbackPage"));
-export const loadAppSumoRedemptionPage = sharedModule(() => import("./AppSumoRedemptionPage"));
-export const loadAppSumoServerCreationPage = sharedModule(() => import("./AppSumoRedemptionPage").then((module) => ({ default: module.AppSumoServerCreationPage })));
 export const loadMobileDownloadChooserPage = sharedModule(() => import("./MobileDownloadChooserPage"));
 export const loadChineseCommunityPage = sharedModule(() => import("./ChineseCommunityPage"));
 export const loadRegisterPage = sharedModule(() => import("../components/auth/RegisterPage"));
@@ -74,8 +72,6 @@ const ROUTES: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   [EXTERNAL_INVITE_ROUTE, loadExternalInviteLandingPage],
   [SERVER_CONNECT_REQUEST_ROUTE, loadServerConnectRequestPage],
   ["/connections/callback", loadAgentConnectionCallbackPage],
-  ["/appsumo/redeem/create-server", loadAppSumoServerCreationPage],
-  ["/appsumo/redeem", loadAppSumoRedemptionPage],
   ["/download", loadMobileDownloadChooserPage],
   [CHINESE_COMMUNITY_PAGE_PATH, loadChineseCommunityPage],
   ["/join/:token", loadInviteAcceptPage],

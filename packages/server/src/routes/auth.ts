@@ -146,6 +146,7 @@ import {
 } from "../services/socialAuthService";
 import type { SocialAuthMode, SocialAuthProfile, SocialAuthProvider } from "../services/socialAuthService";
 import { refuse } from "../lib/refusal";
+import { hiddenInRaftInternal } from "../middleware/hiddenInRaftInternal";
 import { serviceMessageRefusal } from "./agentRouteRefusals";
 import { parseCanonicalBrowserTimezone } from "../lib/ianaTimezone";
 import { parseDisplayLanguage, parsePreferredTimezone } from "../lib/accountPreferenceParsers";
@@ -2749,6 +2750,9 @@ authRouter.get("/invite-info", async (req, res) => {
 // told (task #10, behind pro_seat_add): this tells them. The server checks the
 // token, the flag, that they aren't a member and that the seats really are
 // full; who made the link comes from the token. seatJoinBlockService.ts.
+// This fork: no seats on the internal Raft: answered as if not mounted
+// (middleware/hiddenInRaftInternal.ts); off, it passes on to the route below.
+invitesRouter.post("/seat-blocked", hiddenInRaftInternal);
 invitesRouter.post("/seat-blocked", requireAuth, requireProfileSetupComplete, async (req, res) => {
   try {
     const token = typeof req.body?.token === "string" ? req.body.token : "";

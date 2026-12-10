@@ -4,6 +4,7 @@ import "./helpers/domSetup";
 import api from "../src/api/client";
 import { loadClientConfig, resetClientConfigForTests } from "../src/store/clientConfig";
 import { raftPermalinkHostnames, readRaftAppHosts, resetRaftAppHostsForTests, subscribeRaftAppHosts } from "../src/store/raftAppHosts";
+import { isRaftInternal, RAFT_INTERNAL_STORAGE, setRaftInternalForTests } from "../src/store/raftInternal";
 
 // The per-deploy client config (GET /api/public/client-config) is where the
 // page learns Raft's app hosts (the server's appHosts()): read once per page
@@ -88,4 +89,28 @@ test("permalink hostnames: the page's own host plus the server's list, deduped; 
   assert.deepEqual(raftPermalinkHostnames(null, "preview-7.raft-web.pages.dev"), ["preview-7.raft-web.pages.dev"]);
   assert.deepEqual(raftPermalinkHostnames(server, "preview-7.raft-web.pages.dev"), ["preview-7.raft-web.pages.dev", ...server]);
   assert.deepEqual(raftPermalinkHostnames(server, "raft-staging.pages.dev"), ["raft-staging.pages.dev", "app.raft.build", "chat.example.test"]);
+});
+
+// This fork: RAFT_INTERNAL reaches the page as `raftInternal: true` and is remembered on the
+// device, so the next page load starts from it; a missing field turns it off; a failed read keeps it.
+test("raftInternal: on only for true, remembered for the next page load, kept on a failed read", async () => {
+  try {
+    stubClientConfig(() => ({ raftInternal: true }));
+    await loadClientConfig();
+    assert.equal(isRaftInternal(), true);
+    assert.equal(localStorage.getItem(RAFT_INTERNAL_STORAGE), "on");
+
+    resetClientConfigForTests();
+    stubClientConfig(() => { throw Object.assign(new Error("Network Error"), { isAxiosError: true }); });
+    await loadClientConfig();
+    assert.equal(isRaftInternal(), true, "a failed read keeps what was known");
+
+    resetClientConfigForTests();
+    stubClientConfig(() => ({ appHosts: ["app.raft.build"] }));
+    await loadClientConfig();
+    assert.equal(isRaftInternal(), false, "an answer without the field is off");
+    assert.equal(localStorage.getItem(RAFT_INTERNAL_STORAGE), "off");
+  } finally {
+    setRaftInternalForTests(false);
+  }
 });

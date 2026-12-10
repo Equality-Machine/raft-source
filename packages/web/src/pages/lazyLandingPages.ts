@@ -11,8 +11,6 @@ import {
   loadAgentConnectionCallbackPage,
   loadAppLoginPage,
   loadAppStepUpPage,
-  loadAppSumoRedemptionPage,
-  loadAppSumoServerCreationPage,
   loadChineseCommunityPage,
   loadDeviceLoginPage,
   loadDeviceLoginRevokePage,
@@ -36,8 +34,6 @@ import {
 
 export const MobileDownloadChooserPage = lazyPanel(loadMobileDownloadChooserPage);
 export const ChineseCommunityPage = lazyPanel(loadChineseCommunityPage);
-export const AppSumoRedemptionPage = lazyPanel(loadAppSumoRedemptionPage);
-export const AppSumoServerCreationPage = lazyPanel(loadAppSumoServerCreationPage);
 export const DeviceLoginPage = lazyPanel(loadDeviceLoginPage);
 export const DeviceLoginRevokePage = lazyPanel(loadDeviceLoginRevokePage);
 export const SecondFactorRecoveryLinkPage = lazyPanel(loadSecondFactorRecoveryLinkPage);

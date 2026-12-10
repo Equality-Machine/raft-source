@@ -33,7 +33,6 @@ import { NotificationsTabContent } from "../../features/settings/notifications/N
 import type { PublicTranslationSettingsContext } from "../../features/settings/language-region/publicTranslationSettingsContext";
 import { LanguageRegionSection } from "../../features/settings/language-region/LanguageRegionSection";
 import { LabsTabContent } from "../../features/settings/labs/LabsTabContent";
-import { BillingTabContent } from "../../features/settings/billing/BillingTabContent";
 import { AppearanceSection } from "../../features/settings/appearance/AppearanceSection";
 import { AboutSection } from "../../features/settings/about/AboutSection";
 import { AppAuthorizationsTab } from "../../features/settings/appAuthorizations/AppAuthorizationsTab";
@@ -156,7 +155,7 @@ export function SettingsPanel({
         {settingsTab === "server-notifications" && <CurrentServerNotificationsCard />}
         {settingsTab === "server" && <ServerTabContent />}
         {settingsTab === "labs" && <LabsTabContent />}
-        {settingsTab === "billing" && <BillingTabContent />}
+        {/* This fork: no Plan & Billing page (canOpenSettingsTab); its links land on Account. */}
         {settingsTab === "administration" && <AdministrationTabContent />}
         {settingsTab === "im-bridges" && !gatedTabPending && <IMBridgesSettingsSection />}
         {settingsTab === "authorized-accounts" && !gatedTabPending && <AppAuthorizationsTab />}

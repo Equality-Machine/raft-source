@@ -61,15 +61,19 @@ export const SETTINGS_SEARCH_COPY: Readonly<Record<string, SettingsSearchCopy>> 
   "server-name": { nameId: "settings.serverProfile.nameLabel", sectionId: "settings.serverProfile.sectionLabel" },
   "public-access": { nameId: "settings.publicVisibility.title", descriptionId: "settings.publicVisibility.description", sectionId: "settings.publicVisibility.sectionLabel" },
   "leave-server": { nameId: "settings.dangerZone.leaveServerTitle", descriptionId: "settings.dangerZone.leaveServerDescription", sectionId: "settings.dangerZone.sectionLabel" },
-  plan: { nameId: "billing.managePlan" },
   "invite-links": { nameId: "settings.joinLinks.sectionLabel" },
   "single-sign-on": { nameId: "settings.sso.sectionLabel" },
   "member-permissions": { nameId: "settings.memberPermissions.sectionLabel" },
   "desktop-app": { nameId: "settings.desktopApp.sectionLabel" },
 };
 
+/** This fork: settings whose page this fork took out; the shared index still lists them. */
+const FORK_REMOVED_SETTINGS: ReadonlySet<string> = new Set(["plan"]);
+
 /** The index's entries for this client, in the list's order: its platform's, and none experimental. */
 export function settingsSearchEntriesFor(platform: SettingsSearchPlatform): SettingsSearchEntry[] {
   return SETTINGS_SEARCH_INDEX.entries.filter((entry) => entry.platforms.includes(platform)
-    && entry.experimental !== true);
+    && entry.experimental !== true
+    // This fork: no Plan & Billing page (PR-A), so not its "plan" setting either.
+    && !FORK_REMOVED_SETTINGS.has(entry.id));
 }

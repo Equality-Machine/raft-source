@@ -101,6 +101,10 @@ services:
       SERVER_URL: https://${RAFT_HOST}
       CORS_ORIGIN: https://${RAFT_HOST}
       UPLOADS_DIR: /var/lib/raft/uploads
+      # This fork's internal customization (packages/server/src/config/raftInternal.ts): one Server,
+      # no plans or billing, Feishu sign-in with an admin's approval. RAFT_INTERNAL=off in raft.env
+      # gives upstream's behavior back. migrate.mjs runs the fork's own steps only when it is on.
+      RAFT_INTERNAL: ${RAFT_INTERNAL:-on}
     volumes:
       - uploads:/var/lib/raft/uploads
     depends_on:

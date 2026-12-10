@@ -8,7 +8,10 @@
 // grants for operator roles that do not exist here), plus every post-migration index
 // create script before the index check. Every step is idempotent, so it runs on each deploy.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const SERVER_DIR = "/app/packages/server";
 const SKIPPED = new Set([
@@ -58,3 +61,35 @@ for (const [i, script] of plan.entries()) {
   }
 }
 console.log(`[selfhost-migrate] done: ${plan.length} steps in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+
+// This fork's own data changes (selfhost/README.md, "内部定制"), after upstream's migrations: every
+// fork-steps/*.sql file, in name order, each in its own transaction. Never as drizzle migrations,
+// whose numbers would one day collide with upstream's. Each file must be safe to run again: they all
+// run on every deploy. Only with RAFT_INTERNAL on (compose.yaml), like the rest of the fork's behavior.
+if (/^(?:on|1|true|yes)$/iu.test(process.env.RAFT_INTERNAL?.trim() ?? "")) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const forkDir = join(here, "fork-steps");
+  const files = readdirSync(forkDir).filter((f) => f.endsWith(".sql")).sort();
+  const pg = createRequire(`${SERVER_DIR}/package.json`)("pg");
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    for (const file of files) {
+      console.log(`[selfhost-migrate] fork step ${file}`);
+      await client.query("BEGIN");
+      try {
+        await client.query(readFileSync(join(forkDir, file), "utf8"));
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        console.error(`[selfhost-migrate] FAILED at fork step ${file}: ${err?.message ?? err}`);
+        process.exit(1);
+      }
+    }
+  } finally {
+    await client.end();
+  }
+  console.log(`[selfhost-migrate] fork steps done: ${files.length}`);
+} else {
+  console.log("[selfhost-migrate] RAFT_INTERNAL is off: fork steps skipped");
+}

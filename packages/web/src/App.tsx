@@ -105,13 +105,11 @@ import { HIDE_LOCAL_DEV_TOOLS_EVENT } from "./components/dev/devOverlayEvents";
 import Tooltip from "./components/ui/Tooltip";
 import { ServerOff, Settings, X } from "lucide-react";
 import { PendingServerLayout } from "./components/layout/PendingServerLayout";
-import { APP_UPGRADE_ROUTE } from "./utils/appUpgradeLink";
 import { OfflineServerLayout } from "./components/layout/OfflineServerLayout";
 import { AuthBootstrapStatus, Landing } from "./components/auth/AuthBootstrapStatus";
 import {
   MobileDownloadChooserPage,
   ChineseCommunityPage,
-  AppSumoRedemptionPage, AppSumoServerCreationPage,
   DeviceLoginPage, DeviceLoginRevokePage,
   SecondFactorRecoveryLinkPage,
   AppLoginPage, AppStepUpPage,
@@ -163,7 +161,6 @@ const DisplayStylePreviewPage = lazyPanel(() => import("./pages/DisplayStylePrev
 // Rare / secondary screens: loaded on demand, never on a normal signed-in channel boot.
 const ServerSetupProjectionGate = lazyPanel(() => import("./components/onboarding/ServerSetupProjectionGate"));
 const ServerSelector = lazyPanel(loadServerSelector);
-const AppUpgradeLinkRoute = lazyPanel(() => import("./components/billing/AppUpgradeLinkRoute").then((mod) => ({ default: mod.AppUpgradeLinkRoute })));
 
 // The environment badge's draggable overlay: dev, staging and preview builds
 // only (EnvironmentDevOverlay renders nothing in production), so a production
@@ -1485,10 +1482,8 @@ export function AppShell() {
         <Route path={EXTERNAL_INVITE_ROUTE} element={<Landing><ExternalInvitePage /></Landing>} />
         <Route path={SERVER_CONNECT_REQUEST_ROUTE} element={<Landing><ServerConnectRequestPage /></Landing>} />
         <Route path="/connections/callback" element={<Landing><AgentConnectionCallbackPage /></Landing>} />
-        <Route path="/appsumo/redeem/create-server" element={<Landing><AppSumoServerCreationPage /></Landing>} />
-        <Route path="/appsumo/redeem" element={<Landing><AppSumoRedemptionPage /></Landing>} />
+        {/* This fork: no AppSumo redemption and no app upgrade link (/servers/:serverId/upgrade): no plans to buy. */}
         <Route path="/servers" element={<ServerSelectionPage />} />
-        <Route path={APP_UPGRADE_ROUTE} element={<Suspense fallback={null}><AppUpgradeLinkRoute /></Suspense>} />
         <Route path="/s/:serverSlug/*" element={<ServerResolver />} />
         <Route path="/artifacts/:artifactId" element={<ArtifactPermalinkRoute />} />
         <Route path="/artifacts/:artifactId/v/:version" element={<ArtifactPermalinkRoute />} />

@@ -232,11 +232,9 @@ Feedback) render from there.
   - Stores: `serverLabsSettingsStore`, `serverFeatureFlags`, `serverStore`.
   - APIs: `GET /servers/:id/labs` (through `serverLabsSettingsStore`),
     `PATCH /servers/:id/labs/access`, `PUT /servers/:id/labs/:key`.
-- `billing/`: Settings › Plan & Billing. Entry `BillingTabContent.tsx`
-  (`viewBilling` gate); `PlanSection.tsx`, `PlanBillingLoadingSection.tsx`,
-  `DowngradeWarningCard.tsx` and the `usePlanBillingDraft.ts` hook. The page
-  itself, `PlanSectionContent`, is still in `components/settings/`.
-  - Stores: `serverStore` (usage, billing); `analytics/billingEntry`.
+- `billing/`: removed in this fork (PR-A, no plans or billing). Settings ›
+  Plan & Billing is gone with `components/settings/PlanSectionContent`;
+  `canOpenSettingsTab("billing")` is false, so links to it open Account.
 - `appearance/`: Settings › Appearance. Entry `AppearanceSection.tsx` (with
   its preview message fixtures); `ServerThemeLink.tsx` (the way to the
   server's Theme tab, `components/settings/ServerThemeSection`);

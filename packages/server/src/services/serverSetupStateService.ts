@@ -14,6 +14,7 @@ import {
 import { hasServerCompletedSetupForProjection } from "./serverSetupCompletionService";
 import { newAuditOperationId, recordIntegrationAuditEvent, serverAuditContextMetadata } from "./integrationAuditService";
 import { computerRevocationCauseOf, computerRevocationColumns } from "./computerRevocationCause";
+import { isRaftInternal } from "../config/raftInternal";
 
 /**
  * ONBOARDING HAS ONE SERVER-WIDE TERMINAL STATE. One owner completing setup completes the
@@ -879,6 +880,9 @@ async function resolveOwnerPostSetupFacts(serverId: string, actorUserId: string)
  * owner past the handoff costs no extra reads.
  */
 async function isUpgradePromptOwed(db: DatabaseExecutor, serverId: string): Promise<boolean> {
+  // This fork: no Pro step in the internal Raft's setup (config/raftInternal.ts), not even for a
+  // Server made since the last deploy's founder-plan step (selfhost/scripts/fork-steps).
+  if (isRaftInternal()) return false;
   try {
     const entitlement = await getServerBillingEntitlement(db, serverId);
     return entitlement.plan === "free";
