@@ -49,7 +49,8 @@ export const MAX_LEGACY_READ_ROUTES = 85;
 // +4: GET /api/integrations/clients/:clientId/release-notes, GET /api/integrations/marketplace/:clientId/release-notes,
 // GET /internal/agent-api/integrations/app/release-notes and GET /internal/agent-api/integrations/release-notes
 // (#proj-apps:#111: an App's release notes, its developers' and its readers'; no conversation objects).
-export const EXPECTED_NONE_READ_ROUTES = 268;
+// +1: This fork: GET /api/servers/:id/feishu-admissions (the internal Raft's Feishu sign-in requests: names and emails; owner/admin; no conversation objects).
+export const EXPECTED_NONE_READ_ROUTES = 269;
 
 export const READ_ROUTE_VISIBILITY_CLASSIFICATION: readonly ReadRouteClassification[] = [
   // Messages: history, context, sync, reactions, search.
@@ -293,6 +294,8 @@ export const READ_ROUTE_VISIBILITY_CLASSIFICATION: readonly ReadRouteClassificat
   { route: "GET /api/servers/:id/assistant/wechat/status", entry: "none", reason: "the caller's own WeChat bridge: available or not, and their binding's state and time; no conversation objects" },
   { route: "GET /api/servers/:id/audit-events", entry: "none", reason: "admin audit events; no conversation objects" },
   { route: "GET /api/servers/:id/invites", entry: "none", reason: "server invites; no conversation objects" },
+  // This fork: the internal Raft's admission of Feishu sign-ins (routes/feishuAdmissions.ts).
+  { route: "GET /api/servers/:id/feishu-admissions", entry: "none", reason: "Feishu sign-in requests and pre-allowed emails; no conversation objects" },
   { route: "GET /api/servers/:id/join-links", entry: "none", reason: "join links; no conversation objects" },
   { route: "GET /api/servers/:id/labs", entry: "none", reason: "server labs flags; no conversation objects" },
   { route: "GET /api/servers/:id/machines", entry: "none", reason: "server machines; no conversation objects" },

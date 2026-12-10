@@ -8,6 +8,7 @@ import { getAppUrl as getConfiguredOrDefaultAppUrl } from "../config/appUrl";
 import { socialLoginAllowed } from "../edition";
 import { exchangeFeishuCode, feishuAuthorizationUrl, fetchFeishuProfile, isFeishuLoginConfigured } from "./feishuAuth";
 import { findExistingSocialLoginUser, getUserByEmail, SocialEmailConflictError } from "./userService";
+import { FeishuAdmissionError } from "./feishuAdmission";
 
 export type SocialAuthProvider = "google" | "github" | "apple" | "feishu";
 export type SocialAuthMode = "login" | "link";
@@ -656,6 +657,8 @@ async function markMobileOAuthRequestTerminal(
 }
 
 function classifyMobileOAuthProviderFailure(err: unknown): string {
+  // This fork: the internal Raft's admission (feishuAdmission.ts) reaches Raft Desktop as its code.
+  if (err instanceof FeishuAdmissionError) return err.code;
   const message = err instanceof Error ? err.message : "";
   if (message.includes("email already exists")) {
     return "account_conflict";

@@ -1192,7 +1192,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // App login handoff (HarmonyOS web login): app → web login → one-time
   // code back to the app. Same pre-credential, rate-limited shape as the
   // device grant; mounted before the generic `/api/auth` router.
-  app.use("/api/auth/app-login", authLimiter, appLoginRouter);
+  // This fork: the internal Raft has no HarmonyOS app to hand a sign-in to (config/raftInternal.ts).
+  if (!isRaftInternal()) app.use("/api/auth/app-login", authLimiter, appLoginRouter);
   // A device login's revoke link (mailed on approval) works even with the
   // device surface switched off: a link already in someone's inbox must
   // still sign that program out.

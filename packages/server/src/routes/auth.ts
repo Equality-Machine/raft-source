@@ -87,6 +87,8 @@ import {
 } from "@botiverse/raft-shared";
 import { getRegistrationBlockedReason } from "../services/registrationPolicy";
 import { passwordSignInOffered } from "../services/feishuAuth";
+import { FeishuAdmissionError } from "../services/feishuAdmission";
+import { isRaftInternal } from "../config/raftInternal";
 import { autoJoinReturnTo, autoJoinServerAfterSignIn } from "../services/autoJoinServer";
 import {
   createAvatarUpload,
@@ -771,7 +773,18 @@ function socialLinkEmailUnverifiedResponse(res: Response, err: unknown): boolean
   return true;
 }
 
+/**
+ * This fork: a sign-in that may not make an account on the internal Raft (yet): waiting for an
+ * admin, rejected, or a Feishu email an account already has (services/feishuAdmission.ts).
+ */
+function feishuAdmissionResponse(res: Response, err: unknown): boolean {
+  if (!(err instanceof FeishuAdmissionError)) return false;
+  refuse(res, 403, { code: err.code, error: err.message });
+  return true;
+}
+
 function mobileOAuthErrorResponse(res: Response, err: unknown, operation: "start" | "complete"): boolean {
+  if (feishuAdmissionResponse(res, err)) return true; // This fork
   if (socialLinkEmailUnverifiedResponse(res, err)) return true;
   const message = errorMessage(err, `mobile_oauth_${operation}_failed`);
   if (message === "return_uri_not_allowed") {
@@ -948,6 +961,12 @@ async function completeMobileOAuthResponse(req: Request, res: Response, params: 
 // Register
 authRouter.post("/register", async (req, res) => {
   if (refuseWithoutPasswordSignIn(res)) return;
+  // This fork: on the internal Raft an account is only made by an admin's approval of a Feishu
+  // sign-in (services/feishuAdmission.ts), even while PASSWORD_LOGIN=on lets passwords sign in.
+  if (isRaftInternal()) {
+    refuse(res, 403, { code: "registration_disabled", error: "New accounts here are only made through Feishu sign-in with an admin's approval." });
+    return;
+  }
   const registrationBlockedReason = getRegistrationBlockedReason();
   if (registrationBlockedReason) {
     refuse(res, 403, { code: "registration_disabled", error: registrationBlockedReason });
@@ -1487,6 +1506,13 @@ async function handleSocialAuthCallback(req: Request, res: Response, next: NextF
       code: completionCode,
     }));
   } catch (err: any) {
+    // This fork: not an error but the internal Raft's admission (services/feishuAdmission.ts):
+    // the callback page gets its code and shows its own sentence for it.
+    if (err instanceof FeishuAdmissionError) {
+      setRequestTraceErrorCode(res, err.code);
+      res.redirect(buildSocialAuthCallbackUrl({ provider: provider.id, mode: state.mode, returnTo, error: err.code }));
+      return;
+    }
     console.error(`${provider.label} auth callback error:`, serializeErrorForLog(err));
     setRequestTraceErrorCode(res, "callback_failed");
     res.redirect(buildSocialAuthCallbackUrl({
@@ -1624,6 +1650,7 @@ authRouter.post("/:provider/complete", async (req, res, next) => {
       res.status(legalResponse.status).json(legalResponse.body);
       return;
     }
+    if (feishuAdmissionResponse(res, err)) return; // This fork
     if (pendingSocialLinkErrorResponse(res, err)) return;
     const message = err?.message || "";
     if (message.includes("Invalid") || message.includes("expired") || message.includes("mismatch")) {
