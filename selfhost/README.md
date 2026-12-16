@@ -152,6 +152,7 @@ prepend-rules:
 4. 在「版本管理与发布」里发布一个版本。可用范围选要用 Raft 的人；不在可用范围里的人登录会被飞书拒绝。
 5. 在 dell3 的 `/data/raft/server.env` 里填上 `FEISHU_APP_ID` 和 `FEISHU_APP_SECRET`。
    - `FEISHU_TENANT_KEY`：填公司飞书的 tenant_key，填了以后只放行本公司的飞书账号。内部版（`RAFT_INTERNAL=on`）**一定要填**，不然别的公司的飞书账号也能提交申请。没填时 server 启动会打一段 `!!!` 包住的警告；再加 `FEISHU_REQUIRE_TENANT_KEY=on`，没填就拒绝所有飞书登录。
+   - `FEISHU_AUTO_APPROVE=on`（可选，需同时配置 `FEISHU_TENANT_KEY`）：只要是本公司飞书成员（通过 `FEISHU_TENANT_KEY` 与飞书应用可用范围校验），第一次登录即自动批准建号并加入 `AUTO_JOIN_SERVER_SLUG` 工作区，无需管理员逐个点批准；若未设置 `FEISHU_TENANT_KEY` 该开关不生效；曾被管理员显式拒绝或移出工作区的成员仍不会自动放行。
    - `FEISHU_BOT_NOTIFICATIONS=on`（可选）：用飞书机器人发通知卡片，见下面「飞书机器人通知」。
    - 填完后重建 server 容器：先执行上面「常用操作」里的 `export` 和 `alias`，再运行 `rc up -d --no-deps server`。
 
