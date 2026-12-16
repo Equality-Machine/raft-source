@@ -21,7 +21,7 @@ const ONE_BY_ONE_GIF = Buffer.from("R0lGODdhAQABAIABAP///wAAACwAAAAAAQABAAACAkQB
 
 type FeishuPerson = { union_id: string; open_id: string; name: string; email?: string };
 
-const ENV_KEYS = ["RAFT_INTERNAL", "FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_TENANT_KEY", "AUTO_JOIN_SERVER_SLUG", "PASSWORD_LOGIN", "FEISHU_BOT_NOTIFICATIONS", "APP_URL"] as const;
+const ENV_KEYS = ["RAFT_INTERNAL", "FEISHU_APP_ID", "FEISHU_APP_SECRET", "FEISHU_TENANT_KEY", "FEISHU_AUTO_APPROVE", "AUTO_JOIN_SERVER_SLUG", "PASSWORD_LOGIN", "FEISHU_BOT_NOTIFICATIONS", "APP_URL"] as const;
 
 const BOT_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal";
 const BOT_MESSAGE_URL = "https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=union_id";
@@ -34,6 +34,7 @@ async function withFeishu<T>(internal: boolean, people: Record<string, FeishuPer
   process.env.FEISHU_APP_ID = "cli_test";
   process.env.FEISHU_APP_SECRET = "secret";
   delete process.env.FEISHU_TENANT_KEY;
+  delete process.env.FEISHU_AUTO_APPROVE;
   delete process.env.PASSWORD_LOGIN;
   process.env.AUTO_JOIN_SERVER_SLUG = "efflora";
   if (internal) process.env.RAFT_INTERNAL = "on";
@@ -474,5 +475,33 @@ test("Re-add is for owners and admins only, and not mounted with RAFT_INTERNAL o
   await withFeishu(false, {}, async (app) => {
     const { server, ownerToken } = await seedEfflora();
     assert.equal((await api(app.baseUrl, ownerToken)("POST", `/api/servers/${server.id}/feishu-admissions/on_alice/rejoin`)).status, 404);
+  });
+});
+
+test("FEISHU_AUTO_APPROVE=on admits any member of FEISHU_TENANT_KEY on first sign-in, refuses when tenant key is unset, and still honors explicit rejection", async () => {
+  await withFeishu(true, { alice: ALICE, bob: BOB, carol: CAROL }, async (app) => {
+    const { server, ownerToken } = await seedEfflora();
+    const owner = api(app.baseUrl, ownerToken);
+
+    // Without FEISHU_TENANT_KEY, FEISHU_AUTO_APPROVE=on refuses to auto-approve (safety guard).
+    process.env.FEISHU_AUTO_APPROVE = "on";
+    assert.equal((await feishuSignIn(app.baseUrl, "carol")).error, "feishu_admission_pending");
+    assert.equal((await owner("POST", `/api/servers/${server.id}/feishu-admissions/on_carol/reject`)).status, 200);
+
+    // Once FEISHU_TENANT_KEY is set, a brand-new tenant member (alice) signs in and joins efflora immediately.
+    process.env.FEISHU_TENANT_KEY = "t1";
+    const first = await feishuSignIn(app.baseUrl, "alice");
+    assert.equal(first.error, null);
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const aliceId = await accountOf("on_alice");
+    assert.ok(aliceId, "account created on first sign-in");
+    const [seat] = await getDb().select().from(serverMembers).where(and(eq(serverMembers.serverId, server.id), eq(serverMembers.userId, aliceId!)));
+    assert.equal(seat?.role, "member", "auto-joined efflora on first sign-in");
+    const [row] = await getDb().select().from(forkFeishuAdmissions).where(eq(forkFeishuAdmissions.unionId, "on_alice"));
+    assert.equal(row?.status, "approved");
+
+    // An explicitly rejected person (carol) still cannot bypass rejection via auto-approve.
+    assert.equal((await feishuSignIn(app.baseUrl, "carol")).error, "feishu_admission_rejected");
+    assert.equal(await accountOf("on_carol"), null);
   });
 });

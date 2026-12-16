@@ -71,6 +71,20 @@ export function feishuAdmissionRequired(): boolean {
   return isRaftInternal();
 }
 
+const ON = /^(?:on|1|true|yes)$/iu;
+
+/**
+ * This fork: FEISHU_AUTO_APPROVE=on lets any Feishu member of the configured company tenant
+ * (FEISHU_TENANT_KEY) create an account and join on first sign-in without waiting for an admin.
+ * Refuses to auto-approve when FEISHU_TENANT_KEY is unset so external tenants can never slip in.
+ * An explicit admin "reject" still stands over auto-approve.
+ */
+export function isFeishuAutoApproveEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return isRaftInternal(env)
+    && ON.test(env.FEISHU_AUTO_APPROVE?.trim() ?? "")
+    && !!env.FEISHU_TENANT_KEY?.trim();
+}
+
 export function normalizeAdmissionEmail(email: string | null | undefined): string | null {
   const trimmed = email?.trim().toLowerCase() ?? "";
   if (!trimmed || trimmed.endsWith(`@${FEISHU_PLACEHOLDER_EMAIL_DOMAIN}`)) return null;
@@ -111,6 +125,22 @@ export async function admitNewSocialAccount(profile: SocialAuthProfile, db: Data
       .where(eq(forkFeishuAdmissions.unionId, unionId))
       .for("update");
     if (existing?.status === "approved") return { outcome: "approved", remind: false };
+
+    if (isFeishuAutoApproveEnabled() && existing?.status !== "rejected") {
+      const now = new Date();
+      await tx.insert(forkFeishuAdmissions).values({
+        unionId,
+        ...fields,
+        status: "approved",
+        decidedAt: now,
+        decidedBy: null,
+        preallowedEmail: null,
+      }).onConflictDoUpdate({
+        target: forkFeishuAdmissions.unionId,
+        set: { ...fields, status: "approved", lastRequestedAt: now, decidedAt: now, decidedBy: null },
+      });
+      return { outcome: "approved", remind: false };
+    }
 
     const [preallowed] = email
       ? await tx.select().from(forkFeishuPreallowedEmails).where(eq(forkFeishuPreallowedEmails.email, email)).for("update")
