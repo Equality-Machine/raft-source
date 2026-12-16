@@ -128,7 +128,7 @@ prepend-rules:
 为了在不暴露办公室公网 IP 的前提下支持外网访问，Traefik 额外提供了一个只绑本机回环的入口 `127.0.0.1:10443`（`websecure_public`）：
 
 - 阿里云公网 NLB（开启 Proxy Protocol v2）将公网 443 经由云端 `frps` → dell3 `frpc` 透传到 `127.0.0.1:10443`，TLS 仍在 dell3 的 Traefik 终结，证书私钥不离开机房。
-- `websecure_public` 剔除了 `/internal` 和 `/daemon` 路径（直接返回 404），仅开放页面、`/api`、`/socket.io`、`/share`、`/oidc` 和健康检查；内网 `:443` 路由保持不变。
+- `websecure_public` 开放页面、`/api`、`/socket.io`、`/share`、`/oidc`、健康检查，以及带密钥鉴权的电脑/Agent 接入路径（`/daemon`、`/internal/computer`、`/internal/agent-api`、`/internal/agent/`、`/internal/machine/`），以支持成员电脑通过公网挂载 `raft-computer`；其余 `/internal/*` 运维与托管控制路径直接返回 404；内网 `:443` 路由保持不变。
 - Traefik 从 Proxy Protocol v2 解析真实客户端 IP 并写入 `X-Forwarded-For`（不信任外部传入的 `X-Forwarded-For`），保证 Raft 登录限流按真实访客 IP 生效。
 - `setup-agent-host.sh` 已将回环端口 `10443` 加入 `BLOCKED_LOOPBACK_PORTS`，防止 `raft-agent` 伪造 Proxy Protocol 头；公网开放前同时用 `BLOCKED_LAN_CIDRS=192.168.0.0/16` 封禁 Agent 访问办公室局域网。
 

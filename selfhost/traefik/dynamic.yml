@@ -20,13 +20,18 @@ http:
       service: raft-web
       tls:
         certResolver: le
-    # Public tunnel routes: identical certificate and app surface, but /internal and /daemon
-    # are excluded so machine-only endpoints stay unreachable from the public internet.
+    # Public tunnel routes: identical certificate and app surface, allowing authenticated
+    # Computer/Agent endpoints (/daemon, /internal/computer, /internal/agent-api, /internal/agent/,
+    # /internal/machine/) so remote laptops/Macs can connect via raft-computer, while still
+    # keeping non-computer /internal/* paths (runtime-provider, trace-ingest, ops) blocked (404).
     raft-server-public:
       entryPoints: [websecure_public]
       rule: >-
         Host(`{{ env "RAFT_HOST" }}`) && (
         PathPrefix(`/api`) || PathPrefix(`/socket.io`) ||
+        PathPrefix(`/daemon`) ||
+        PathPrefix(`/internal/computer`) || PathPrefix(`/internal/agent-api`) ||
+        PathPrefix(`/internal/agent/`) || PathPrefix(`/internal/machine/`) ||
         PathPrefix(`/share`) || PathPrefix(`/oidc`) ||
         PathPrefix(`/.well-known/openid-configuration`) || Path(`/livez`) || Path(`/health`))
       service: raft-server
