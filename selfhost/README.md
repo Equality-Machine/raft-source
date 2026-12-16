@@ -111,7 +111,10 @@ rc up -d server
 
 ## 访问不了？（电脑开着 Clash 的 TUN 模式）
 
-`raft.efflora-ai.com` 在公网 DNS 上解析到内网 IP `192.168.101.41`，公司内网直接能打开。但如果电脑上的 Clash（Clash Verge 等）开了 TUN + fake-ip，这个域名会落到兜底规则走海外节点，结果打不开。解决办法是加一条直连规则，放在其他规则前面。Clash Verge 里在「订阅 → 全局扩展覆写配置（Merge）」加：
+内网直连时（`raft.efflora-ai.com` 解析到 `192.168.101.41`），如果电脑上的 Clash（Clash Verge 等）开了 TUN + fake-ip，或者代理模式停在「全局」（全局模式会忽略所有规则，把流量送往海外节点），就会打不开。
+
+1. 先把代理模式改成「规则」，不要用「全局」。
+2. 在规则最前面加一条直连规则（Clash Verge 里在「订阅 → 全局扩展覆写配置（Merge）」）：
 
 ```yaml
 prepend-rules:
@@ -119,6 +122,15 @@ prepend-rules:
 ```
 
 保存后重新应用配置。
+
+## 公网隧道入口（frp + 阿里云 NLB）
+
+为了在不暴露办公室公网 IP 的前提下支持外网访问，Traefik 额外提供了一个只绑本机回环的入口 `127.0.0.1:10443`（`websecure_public`）：
+
+- 阿里云公网 NLB（开启 Proxy Protocol v2）将公网 443 经由云端 `frps` → dell3 `frpc` 透传到 `127.0.0.1:10443`，TLS 仍在 dell3 的 Traefik 终结，证书私钥不离开机房。
+- `websecure_public` 剔除了 `/internal` 和 `/daemon` 路径（直接返回 404），仅开放页面、`/api`、`/socket.io`、`/share`、`/oidc` 和健康检查；内网 `:443` 路由保持不变。
+- Traefik 从 Proxy Protocol v2 解析真实客户端 IP 并写入 `X-Forwarded-For`（不信任外部传入的 `X-Forwarded-For`），保证 Raft 登录限流按真实访客 IP 生效。
+- `setup-agent-host.sh` 已将回环端口 `10443` 加入 `BLOCKED_LOOPBACK_PORTS`，防止 `raft-agent` 伪造 Proxy Protocol 头；公网开放前同时用 `BLOCKED_LAN_CIDRS=192.168.0.0/16` 封禁 Agent 访问办公室局域网。
 
 ## 飞书登录
 

@@ -27,8 +27,8 @@ RAFT_HOME=${RAFT_HOME:-/data/raft}
 AGENT_MEMORY_MAX=${AGENT_MEMORY_MAX:-16G}
 AGENT_CPU_QUOTA=${AGENT_CPU_QUOTA:-1600%}
 AGENT_TASKS_MAX=${AGENT_TASKS_MAX:-2048}
-# Loopback ports AGENT_USER may not connect to (443, Raft, stays open).
-BLOCKED_LOOPBACK_PORTS=${BLOCKED_LOOPBACK_PORTS:-24566,25432,39455,10248,10249,9099,6800,7897,7899,8700,41011}
+# Loopback ports AGENT_USER may not connect to (443, Raft, stays open; 10443 is the Proxy Protocol public tunnel port).
+BLOCKED_LOOPBACK_PORTS=${BLOCKED_LOOPBACK_PORTS:-10443,24566,25432,39455,10248,10249,9099,6800,7897,7899,8700,41011}
 # The office LAN, comma separated (e.g. 192.168.0.0/16), refused too. Empty by default: dell3 sits on
 # 192.168.101.0/24, and agents may need a LAN DNS server or proxy there. The nameservers in
 # /etc/resolv.conf stay reachable on port 53 when they fall inside (selfhost/README.md「在 dell3 上跑 Agent」).
