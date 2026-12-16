@@ -20,6 +20,26 @@ http:
       service: raft-web
       tls:
         certResolver: le
+    # Public tunnel routes: identical certificate and app surface, but /internal and /daemon
+    # are excluded so machine-only endpoints stay unreachable from the public internet.
+    raft-server-public:
+      entryPoints: [websecure_public]
+      rule: >-
+        Host(`{{ env "RAFT_HOST" }}`) && (
+        PathPrefix(`/api`) || PathPrefix(`/socket.io`) ||
+        PathPrefix(`/share`) || PathPrefix(`/oidc`) ||
+        PathPrefix(`/.well-known/openid-configuration`) || Path(`/livez`) || Path(`/health`))
+      service: raft-server
+      tls:
+        certResolver: le
+        domains:
+          - main: '{{ env "RAFT_HOST" }}'
+    raft-web-public:
+      entryPoints: [websecure_public]
+      rule: Host(`{{ env "RAFT_HOST" }}`) && !PathPrefix(`/internal`) && !PathPrefix(`/daemon`)
+      service: raft-web
+      tls:
+        certResolver: le
   services:
     raft-server:
       loadBalancer:

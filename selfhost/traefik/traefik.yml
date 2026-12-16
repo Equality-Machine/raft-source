@@ -21,6 +21,21 @@ entryPoints:
         # Traefik v3 defaults readTimeout to 60s, which would cut long attachment uploads.
         readTimeout: 30m
         idleTimeout: 10m
+  # Public tunnel ingress (published on host loopback 127.0.0.1:10443 only).
+  # Aliyun NLB prepends Proxy Protocol v2; Traefik trusts Docker bridge/loopback hops here
+  # so Raft sees the real visitor IP for rate limiting without allowing spoofed X-Forwarded-For.
+  websecure_public:
+    address: ":10443"
+    proxyProtocol:
+      trustedIPs:
+        - "127.0.0.1/32"
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+    transport:
+      respondingTimeouts:
+        readTimeout: 30m
+        idleTimeout: 10m
 
 providers:
   file:
